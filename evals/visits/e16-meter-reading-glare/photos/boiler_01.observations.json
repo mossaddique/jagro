@@ -1,0 +1,14 @@
+{
+  "category": "heating_system",
+  "observations": [
+    {
+      "fact": "heating_type",
+      "value": "oil boiler",
+      "confidence": 0.65
+    }
+  ],
+  "quality": {
+    "blur": false,
+    "usable": true
+  }
+}

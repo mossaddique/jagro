@@ -1,0 +1,41 @@
+{
+  "facts": [
+    {
+      "key": "ownership",
+      "value": "owner_occupier",
+      "segment": 0,
+      "quote": "I am the owner and this is my primary residence.",
+      "confidence": 1,
+      "hedged": false
+    },
+    {
+      "key": "listed_building",
+      "value": false,
+      "segment": 0,
+      "quote": "The building is not listed.",
+      "confidence": 1,
+      "hedged": false
+    },
+    {
+      "key": "timing",
+      "value": "2-3 months",
+      "segment": 0,
+      "quote": "We want to do this in 2-3 months.",
+      "confidence": 1,
+      "hedged": false
+    },
+    {
+      "key": "interests",
+      "value": [
+        "pv",
+        "battery"
+      ],
+      "segment": 1,
+      "quote": "We are interested in PV and a Battery.",
+      "confidence": 1,
+      "hedged": false
+    }
+  ],
+  "dropped": 0,
+  "sent": 3
+}

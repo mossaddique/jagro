@@ -1,0 +1,34 @@
+{
+  "category": "meter_cabinet",
+  "observations": [
+    {
+      "fact": "meter_reading_kwh",
+      "value": "27519.4",
+      "confidence": 0.95
+    },
+    {
+      "fact": "fuse_type",
+      "value": "screw fuses",
+      "confidence": 0.9
+    },
+    {
+      "fact": "cabinet_backing",
+      "value": "metal plates inside enclosure",
+      "confidence": 0.8
+    },
+    {
+      "fact": "meter_count",
+      "value": 1,
+      "confidence": 0.65
+    },
+    {
+      "fact": "nameplate_text",
+      "value": "Ferraris kWh 220/380V 5(60)A",
+      "confidence": 0.9
+    }
+  ],
+  "quality": {
+    "blur": false,
+    "usable": true
+  }
+}

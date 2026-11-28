@@ -1,0 +1,11 @@
+{
+  "about": "Clay pantile roof photo disagrees with transcript claiming beaver tail tiles.",
+  "items": {
+    "interests": { "value": ["PV", "Battery"], "status": "filled" },
+    "ownership": { "value": "Owner and primary residence", "status": "filled" },
+    "listed_building": { "value": "No", "status": "filled" },
+    "timing": { "value": "In 2-3 months", "status": "filled" },
+    "roof_tile_type": { "value": "Pantile", "status": "conflict" }
+  },
+  "flags": ["conflict"]
+}

@@ -1,0 +1,29 @@
+{
+  "checks": [
+    {
+      "item": "interests",
+      "verdict": "supported",
+      "reason": "The customer explicitly stated they are interested in PV and a Battery."
+    },
+    {
+      "item": "ownership",
+      "verdict": "supported",
+      "reason": "The customer confirmed they are the owner and that it is their primary residence."
+    },
+    {
+      "item": "listed_building",
+      "verdict": "supported",
+      "reason": "The customer explicitly stated that the building is not listed."
+    },
+    {
+      "item": "timing",
+      "verdict": "supported",
+      "reason": "The customer stated they want to carry out the project in 2-3 months."
+    },
+    {
+      "item": "roof_tile_type",
+      "verdict": "cannot_tell",
+      "reason": "The evidence is contradictory because roof_01.jpg shows flat beaver tail tiles while roof_02.jpg shows profiled interlocking tiles on what appears to be a different roof."
+    }
+  ]
+}

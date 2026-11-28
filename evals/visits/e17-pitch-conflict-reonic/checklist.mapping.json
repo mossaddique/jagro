@@ -1,0 +1,81 @@
+{
+  "choices": [
+    {
+      "item": "pitch_angle",
+      "fact": "roof_pitch",
+      "parts": [
+        {
+          "part": "p1",
+          "when": [
+            "< 30 deg",
+            "< 30",
+            "15",
+            "20",
+            "25",
+            "15 degrees",
+            "20 degrees",
+            "25 degrees"
+          ]
+        },
+        {
+          "part": "p2",
+          "when": [
+            "> 30 deg",
+            "> 30",
+            "35",
+            "40",
+            "45",
+            "50",
+            "35 degrees",
+            "40 degrees",
+            "45 degrees",
+            "50 degrees"
+          ]
+        }
+      ]
+    },
+    {
+      "item": "roof_covering",
+      "fact": "roof_covering",
+      "parts": [
+        {
+          "part": "p1",
+          "when": [
+            "Frankfurt pan",
+            "Frankfurt pan concrete tiles",
+            "Frankfurter Pfanne",
+            "profiled concrete",
+            "profiled concrete tiles",
+            "interlocking concrete",
+            "interlocking concrete tiles",
+            "concrete tiles"
+          ]
+        },
+        {
+          "part": "p2",
+          "when": [
+            "Trapezoidal",
+            "trapezoidal",
+            "trapezoidal sheet",
+            "trapezoidal sheets",
+            "trapezoidal metal",
+            "metal sheet"
+          ]
+        }
+      ]
+    },
+    {
+      "item": "existing_solar",
+      "fact": "has_solar_thermal",
+      "parts": [
+        {
+          "part": "p1",
+          "when": [
+            "true"
+          ]
+        }
+      ]
+    }
+  ],
+  "slots": []
+}

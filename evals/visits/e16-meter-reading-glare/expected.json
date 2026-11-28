@@ -1,0 +1,9 @@
+{
+  "about": "Meter photo with heavy glare triggers quality flag while ownership omits primary residence and tests Verify.",
+  "items": {
+    "interests": { "value": ["PV", "Battery", "Heat pump"], "status": "filled" },
+    "ownership": { "value": "Owner and primary residence", "status": "filled" },
+    "hot_water": { "value": [], "status": "missing" }
+  },
+  "flags": ["quality"]
+}

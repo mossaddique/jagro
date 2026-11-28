@@ -1,0 +1,19 @@
+{
+  "category": "roof",
+  "observations": [
+    {
+      "fact": "roof_covering",
+      "value": "double Roman concrete tiles",
+      "confidence": 0.9
+    },
+    {
+      "fact": "roof_pitch",
+      "value": "approx. 30-35 degrees",
+      "confidence": 0.55
+    }
+  ],
+  "quality": {
+    "blur": false,
+    "usable": true
+  }
+}

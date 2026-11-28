@@ -1,0 +1,57 @@
+{
+  "name": "Custom Acceptance",
+  "type": "h360Offer",
+  "blocks": [
+    {
+      "name": "Site Survey",
+      "segments": [
+        {
+          "name": "Roof Properties",
+          "items": [
+            {
+              "id": "pitch_angle",
+              "type": "Radio",
+              "title": "Roof inclination",
+              "parts": [
+                {
+                  "id": "p1",
+                  "text": "< 30 deg"
+                },
+                {
+                  "id": "p2",
+                  "text": "> 30 deg"
+                }
+              ]
+            },
+            {
+              "id": "roof_covering",
+              "type": "Radio",
+              "title": "Covering on roof",
+              "parts": [
+                {
+                  "id": "p1",
+                  "text": "Frankfurt pan"
+                },
+                {
+                  "id": "p2",
+                  "text": "Trapezoidal"
+                }
+              ]
+            },
+            {
+              "id": "existing_solar",
+              "type": "Checkbox",
+              "title": "Existing solar",
+              "parts": [
+                {
+                  "id": "p1",
+                  "text": "Solar thermal"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "about": "Blurred roof photo is marked unusable, raising a quality flag and leaving roof_photos missing.",
+  "items": {
+    "interests": { "value": ["PV", "Battery"], "status": "filled" },
+    "ownership": { "value": "Owner and primary residence", "status": "filled" },
+    "listed_building": { "value": "No", "status": "filled" },
+    "timing": { "value": "In 2-3 months", "status": "filled" },
+    "roof_photos": { "value": [], "status": "missing" },
+    "meter_cabinet_photos": { "value": ["cabinet_01.jpg"], "status": "filled" }
+  },
+  "flags": ["quality"]
+}

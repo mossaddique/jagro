@@ -1,0 +1,29 @@
+{
+  "category": "meter_cabinet",
+  "observations": [
+    {
+      "fact": "cabinet_backing",
+      "value": "plastic/metal enclosure",
+      "confidence": 0.95
+    },
+    {
+      "fact": "fuse_type",
+      "value": "circuit breakers",
+      "confidence": 0.98
+    },
+    {
+      "fact": "free_space",
+      "value": "some",
+      "confidence": 0.8
+    },
+    {
+      "fact": "meter_count",
+      "value": 1,
+      "confidence": 0.85
+    }
+  ],
+  "quality": {
+    "blur": false,
+    "usable": true
+  }
+}

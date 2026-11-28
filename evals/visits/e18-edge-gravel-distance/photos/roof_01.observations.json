@@ -1,0 +1,29 @@
+{
+  "category": "roof",
+  "observations": [
+    {
+      "fact": "roof_covering",
+      "value": "gravel ballast",
+      "confidence": 0.95
+    },
+    {
+      "fact": "roof_pitch",
+      "value": "0 degrees",
+      "confidence": 0.9
+    },
+    {
+      "fact": "roof_obstacle",
+      "value": "ventilation pipe",
+      "confidence": 0.9
+    },
+    {
+      "fact": "roof_obstacle",
+      "value": "roof access hatch",
+      "confidence": 0.9
+    }
+  ],
+  "quality": {
+    "blur": false,
+    "usable": true
+  }
+}

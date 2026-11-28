@@ -1,0 +1,66 @@
+{
+  "facts": [
+    {
+      "key": "ownership",
+      "value": "owner_occupier",
+      "segment": 0,
+      "quote": "Owner.",
+      "confidence": 0.7,
+      "hedged": false
+    },
+    {
+      "key": "listed_building",
+      "value": false,
+      "segment": 0,
+      "quote": "Not listed.",
+      "confidence": 1,
+      "hedged": false
+    },
+    {
+      "key": "interests",
+      "value": [
+        "pv",
+        "battery",
+        "heat pump"
+      ],
+      "segment": 0,
+      "quote": "PV, battery, heat pump.",
+      "confidence": 1,
+      "hedged": false
+    },
+    {
+      "key": "timing",
+      "value": "2-3 months",
+      "segment": 0,
+      "quote": "2-3 months.",
+      "confidence": 1,
+      "hedged": false
+    },
+    {
+      "key": "roof_covering",
+      "value": "flat gravel roof",
+      "segment": 1,
+      "quote": "flat gravel roof",
+      "confidence": 0.95,
+      "hedged": false
+    },
+    {
+      "key": "meter_cabinet_state",
+      "value": "metal-plate cabinet",
+      "segment": 1,
+      "quote": "metal-plate cabinet",
+      "confidence": 0.9,
+      "hedged": false
+    },
+    {
+      "key": "distance_to_neighbour_m",
+      "value": 3,
+      "segment": 1,
+      "quote": "neighbour distance is about 3 meters",
+      "confidence": 0.75,
+      "hedged": true
+    }
+  ],
+  "dropped": 0,
+  "sent": 2
+}

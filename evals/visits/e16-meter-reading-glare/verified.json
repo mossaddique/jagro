@@ -1,0 +1,24 @@
+{
+  "checks": [
+    {
+      "item": "interests",
+      "verdict": "supported",
+      "reason": "The customer explicitly stated interest in a PV, battery, and heat pump."
+    },
+    {
+      "item": "listed_building",
+      "verdict": "supported",
+      "reason": "The customer directly stated that the building is 'Not listed'."
+    },
+    {
+      "item": "timing",
+      "verdict": "supported",
+      "reason": "The customer specified a timeframe of '2-3 months'."
+    },
+    {
+      "item": "notes",
+      "verdict": "supported",
+      "reason": "The customer explicitly noted that one of the meter photos has a lot of glare."
+    }
+  ]
+}

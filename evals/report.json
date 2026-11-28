@@ -1,14 +1,56 @@
 {
-  "visits": 6,
-  "items": 40,
-  "correct_value": 40,
-  "correct_status": 40,
-  "conflicts_planted": 1,
-  "conflicts_found": 1,
-  "flags_expected": 12,
-  "flags_found": 12,
+  "visits": 18,
+  "items": 97,
+  "correct_value": 96,
+  "correct_status": 95,
+  "conflicts_planted": 4,
+  "conflicts_found": 4,
+  "flags_expected": 25,
+  "flags_found": 25,
   "flags_extra": 0,
   "filled_without_evidence": 0,
-  "model_calls": 0,
-  "failures": []
+  "model_calls": 26,
+  "failures": [
+    {
+      "visit": "e13-hedged-speaker",
+      "item": "ownership",
+      "expected": {
+        "value": "Owner and primary residence",
+        "status": "filled"
+      },
+      "got": {
+        "value": "Owner and primary residence",
+        "status": "needs human"
+      }
+    },
+    {
+      "visit": "e15-tenant-listed",
+      "item": "interests",
+      "expected": {
+        "value": [
+          "Heat pump"
+        ],
+        "status": "filled"
+      },
+      "got": {
+        "value": [
+          "PV",
+          "Heat pump"
+        ],
+        "status": "filled"
+      }
+    },
+    {
+      "visit": "e16-meter-reading-glare",
+      "item": "ownership",
+      "expected": {
+        "value": "Owner and primary residence",
+        "status": "filled"
+      },
+      "got": {
+        "value": "Owner and primary residence",
+        "status": "needs human"
+      }
+    }
+  ]
 }

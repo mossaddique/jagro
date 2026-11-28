@@ -1,0 +1,10 @@
+{
+  "about": "Heat pump requested without a house connection box photo raises house connection flag and leaves slot missing.",
+  "items": {
+    "interests": { "value": ["PV", "Battery", "Heat pump"], "status": "filled" },
+    "house_connection_photos": { "value": [], "status": "missing" },
+    "roof_photos": { "value": ["roof_01.jpg"], "status": "filled" },
+    "meter_cabinet_photos": { "value": ["cabinet_01.jpg"], "status": "filled" }
+  },
+  "flags": ["house connection"]
+}

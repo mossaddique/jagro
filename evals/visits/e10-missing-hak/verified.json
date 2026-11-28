@@ -1,0 +1,34 @@
+{
+  "checks": [
+    {
+      "item": "interests",
+      "verdict": "supported",
+      "reason": "The customer explicitly states they want PV, a Battery, and a Heat pump."
+    },
+    {
+      "item": "ownership",
+      "verdict": "cannot_tell",
+      "reason": "The customer confirms ownership, but there is no evidence indicating whether the property is their primary residence."
+    },
+    {
+      "item": "listed_building",
+      "verdict": "supported",
+      "reason": "The customer explicitly states that the building is 'Not listed.'"
+    },
+    {
+      "item": "timing",
+      "verdict": "supported",
+      "reason": "The customer directly specifies a timeframe of '2-3 months.'"
+    },
+    {
+      "item": "roof_tile_type",
+      "verdict": "supported",
+      "reason": "The photo roof_01.jpg clearly shows S-shaped terracotta pantiles covering the roof."
+    },
+    {
+      "item": "meter_cabinet_replacement",
+      "verdict": "cannot_tell",
+      "reason": "While the cabinet appears modern with spare DIN rail space, technical compliance for adding PV, battery, and a heat pump without replacement cannot be conclusively determined from the photo and vague text alone."
+    }
+  ]
+}

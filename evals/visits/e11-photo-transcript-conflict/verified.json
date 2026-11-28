@@ -1,0 +1,29 @@
+{
+  "checks": [
+    {
+      "item": "interests",
+      "verdict": "supported",
+      "reason": "The customer explicitly stated that they are interested in PV and a battery."
+    },
+    {
+      "item": "ownership",
+      "verdict": "supported",
+      "reason": "The customer explicitly stated that they are the owner and that it is their primary residence."
+    },
+    {
+      "item": "listed_building",
+      "verdict": "supported",
+      "reason": "The customer explicitly stated that the building is not listed."
+    },
+    {
+      "item": "timing",
+      "verdict": "supported",
+      "reason": "The customer explicitly stated that they want to carry out the project in 2-3 months."
+    },
+    {
+      "item": "roof_tile_type",
+      "verdict": "supported",
+      "reason": "Although the customer called them beaver tail tiles, photo roof_01.jpg clearly shows profiled interlocking pantiles rather than flat beaver tail tiles."
+    }
+  ]
+}

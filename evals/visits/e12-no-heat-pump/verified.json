@@ -1,0 +1,34 @@
+{
+  "checks": [
+    {
+      "item": "interests",
+      "verdict": "supported",
+      "reason": "The customer explicitly states that they are interested in PV and a battery."
+    },
+    {
+      "item": "ownership",
+      "verdict": "supported",
+      "reason": "The customer directly states that they are the owner and that this is their primary residence."
+    },
+    {
+      "item": "listed_building",
+      "verdict": "supported",
+      "reason": "The customer explicitly states that the building is not listed."
+    },
+    {
+      "item": "timing",
+      "verdict": "supported",
+      "reason": "The customer directly states that they want to carry out the project in 2-3 months."
+    },
+    {
+      "item": "roof_tile_type",
+      "verdict": "supported",
+      "reason": "The photo roof_01.jpg clearly shows curved interlocking clay pantiles on the pitched roof."
+    },
+    {
+      "item": "meter_cabinet_replacement",
+      "verdict": "supported",
+      "reason": "The photo cabinet_01.jpg shows a modern meter cabinet equipped with a digital meter, modern circuit breakers, neat wiring, and free DIN rail space, supporting that replacement is not needed."
+    }
+  ]
+}
