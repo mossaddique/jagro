@@ -77,7 +77,7 @@ These partner adapters are implemented behind `packages/providers` with stand-in
 
 ## Grouped test visits and synthetic data
 
-Reonic provided three spoken consultation transcripts, one example checklist, and 48 ungrouped reference photos. Because the photos came as an ungrouped pool rather than labelled property sets, test visits in this repository pair grouped subsets of those photos with a transcript (they do not represent one single real house). Additional evaluation scenarios (`e01` to `e06`), fixture visit `v01`, and generated checklists or transcripts created for coverage are explicitly synthetic and marked in each visit directory.
+Reonic provided three spoken consultation transcripts, one example checklist, and 48 ungrouped reference photos. Because the photos came as an ungrouped pool rather than labelled property sets, test visits in this repository pair grouped subsets of those photos with a transcript (they do not represent one single real house). In `evals/visits/`, scenarios `e01` to `e06` are hand-written offline code-stage fixtures, while `e07` to `e18` pair grouped AI-generated `Gemini_Generated_Image_` and reference photos from that pool with synthetic transcripts and synthetic checklists (`checklist.json` and `expected.json`). Fixture `v01` is also synthetic.
 
 ## Offline and local operation
 
@@ -88,7 +88,7 @@ Cellars and rural utility rooms often lack cellular signal. Jagro provides an of
 - Photographic evidence can be ambiguous under direct glare, motion blur, or low lighting. Low-confidence findings are flagged as "needs human" rather than guessed.
 - Risk rules provide heuristic assistance based on installer trade briefs. They do not replace a licensed electrician, structural engineer, or certified asbestos surveyor.
 - Proprietary customer datasets are excluded from this repository.
-- All evaluation figures on live third-party photos remain pending until complete benchmark runs conclude. Live results will populate in `evals/report.json`.
+- Live benchmark coverage in `evals/report.json` tests 12 synthetic multi-photo visits (`e07` to `e18`) alongside 6 offline code-stage scenarios (`e01` to `e06`). Uncached field runs with installers and local `llama-server` testing (task 9) remain open.
 
 ## Verification and test results
 
@@ -98,8 +98,13 @@ Verification covers three distinct levels:
 |---|---|---|
 | `make check` (unit tests) | 67 unit tests validating pipeline stages, request shapes, mock servers, caching, retry logic, network-outage guard, web routes, and partner adapters | 67 of 67 pass |
 | `make accept` (acceptance tests) | 33 end-to-end command line checks on visit v01 validating statuses, evidence links, conflicts, and corrections | 33 of 33 pass |
-| `make eval` (scenario evaluation) | 6 synthetic scenario visits in `evals/visits/` testing values, statuses, planted conflicts, and risk flags | 40 of 40 values correct, 40 of 40 statuses correct, 1 planted conflict caught, 12 of 12 flags found, 0 extra high flags, 0 answers without evidence |
-| Live model benchmark | Full visual evaluation on external photo datasets | Pending real benchmark execution; output target is `evals/report.json` |
+| `make eval` (all 18 eval visits) | 6 offline code-stage scenarios (`e01` to `e06`, 0 calls) plus 12 live Gemini visits (`e07` to `e18`) recorded in `evals/report.json` | 96 of 97 values correct, 95 of 97 statuses correct, 4 of 4 conflicts caught, 25 of 25 flags found, 0 extra high flags, 0 answers without evidence, 3 honest failures kept |
+| Live model call count (`e07` to `e18`) | Live Gemini calls recorded (`N + 2` per new visit plus `1` Map call on `e17`), replayable at `0` calls from disk cache | 49 live calls total (23 cached before network outage, 26 resumed from cache); offline replay matches `evals/report.json` with 0 calls |
+
+Preserved failures in `evals/report.json`:
+1. `e13-hedged-speaker` (`ownership`): expected `filled`, got `needs human` because the speaker hedged ("I think I'm the owner").
+2. `e16-meter-reading-glare` (`ownership`): expected `filled`, got `needs human` because Verify downgraded `"Owner and primary residence"` when the transcript only stated ownership without primary residence.
+3. `e15-tenant-listed` (`interests`): expected `["Heat pump"]`, got `["PV", "Heat pump"]` because the synthetic transcript requested both PV and a heat pump.
 
 ## Documentation
 

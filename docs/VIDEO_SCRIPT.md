@@ -46,18 +46,18 @@ Visual assets referenced:
 - Video: Point to "Before you leave the site": "Missing photo: House connection fuse box (HAK)".
 - Voiceover: "Under Before you leave the site, one line remains: missing house connection fuse box photo. The field consultant takes the photo before driving away."
 
-## Step 4: Eval test cases, edge cases, and two honest failures (01:30 to 02:00)
+## Step 4: Eval test cases, edge cases, and honest failures (01:30 to 02:00)
 
 ### Screen: Evaluation test run (01:30 to 01:42)
-- Video: Terminal window or `/results` page showing `evals/report.json` and the scenario test suite running across test visits.
-- Action: Display test cases running with 40 of 40 values correct, 40 of 40 statuses correct, and zero failures across synthetic scenario visits.
-- Voiceover: "We run Jagro against a fixed suite of test visits. Every value, status, and planted conflict is tracked in the evaluation report."
+- Video: Terminal window or `/results` page showing `evals/report.json` across all 18 test visits (`6` hand-written code-stage scenarios plus `12` live Gemini runs on grouped reference photos and synthetic checklists/transcripts).
+- Action: Display `evals/report.json`: `96` of `97` values correct, `95` of `97` statuses correct, `4` of `4` planted conflicts caught, `25` of `25` flags found, `0` filled without evidence, and `3` failures preserved.
+- Voiceover: "We test Jagro across 18 evaluation visits: six hand-written scenarios and twelve live model runs. Out of 97 checked answers, 96 values and 95 statuses match expectations, all four conflicts and all 25 risk flags fire, and zero answers lack evidence."
 
-### Screen: Two honest edge cases and failure boundaries (01:42 to 01:55)
-- Video: Show two edge case cards representing failure boundaries in live model testing.
-- Card 1: Corrugated fibre cement versus corrugated metal sheet under direct sun glare. Jagro marks the field as "needs human" with note "Ambiguous surface texture, requires human check" instead of guessing.
-- Card 2: Low-light cellar photo of an old cast-iron fuse box with faded, illegible lettering on the main fuse rating. Jagro marks the fuse rating as "missing" with note "Text illegible" rather than hallucinating an amp value.
-- Voiceover: "Here are two honest edge cases where automated vision hits limits. First, under sharp sunlight glare, corrugated fibre cement and corrugated metal sheets look similar. Jagro stops and asks for human review. Second, in dark cellars with blurry phone pictures, fuse ratings cannot be read reliably. Jagro marks the rating as missing instead of hallucinating an amp value."
+### Screen: Honest failures kept in the benchmark (01:42 to 01:55)
+- Video: Highlight two real failure entries from `evals/report.json` rather than hiding them.
+- Card 1 (`e16-meter-reading-glare`): Customer says "I am the owner" without stating primary residence. Verify downgrades `Owner and primary residence` to `needs human` (`expected: filled`).
+- Card 2 (`e13-hedged-speaker`): Customer says "I think I'm the owner". Listen marks the statement hedged, so Jagro holds `ownership` as `needs human` instead of guessing (`expected: filled`).
+- Voiceover: "We also keep three honest failures in the report. On one visit, the speaker says I am the owner without confirming primary residence, so Verify downgrades the answer to Needs a person. On another, the speaker hedges with I think I am the owner, so Jagro asks a person instead of forcing a confident fill."
 
 ### Screen: End card (01:55 to 02:00)
 - Video: Cut to `video/end-card.svg`.
