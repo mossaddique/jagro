@@ -151,6 +151,63 @@ test("small talk is not sent to the listen stage", () => {
   for (const f of facts) assert.ok(kept.includes(f.segment), `segment ${f.segment} holds a fact but was filtered out`);
 });
 
+test("chatty consultation transcript drops everyday false-friend words and keeps under 35 percent", () => {
+  const talk = (speaker: string, text: string, i: number) => ({ timeSeconds: i * 5, speaker, text });
+  const chatty = {
+    meetingName: "Chatty visit",
+    segments: [
+      talk("Consultant", "Good morning, thanks for making coffee.", 0),
+      talk("Homeowner", "Always happy to boil water for a fresh pot.", 1),
+      talk("Consultant", "Nice garden out back, did you plant those apples this year?", 2),
+      talk("Homeowner", "Last month actually, and we own a golden retriever who loves it.", 3),
+      talk("Consultant", "Is that your electric car parked by the garage?", 4),
+      talk("Homeowner", "No, my brother visits soon from Munich with his car.", 5),
+      talk("Consultant", "We put in about five hundred systems a year in this region.", 6),
+      talk("Homeowner", "That sounds busy, especially before winter.", 7),
+      talk("Consultant", "Look at that window frame, solid oak.", 8),
+      talk("Homeowner", "We painted every window downstairs last spring.", 9),
+      talk("Consultant", "Do you own the house?", 10),
+      talk("Homeowner", "Yes, my partner and I live here.", 11),
+      talk("Consultant", "Is the building listed?", 12),
+      talk("Homeowner", "No, it was built in the nineties.", 13),
+      talk("Consultant", "Okay, let us check the cellar stairs.", 14),
+      talk("Homeowner", "Mind the step, the basement light flickers a bit.", 15),
+      talk("Consultant", "My quote from yesterday was for a bakery down the street.", 16),
+      talk("Homeowner", "I heard the bakery changed hands in autumn.", 17),
+      talk("Consultant", "How is the parking on your street?", 18),
+      talk("Homeowner", "Quiet during the day, busy after six.", 19),
+      talk("Consultant", "What kind of roof tiles are up there?", 20),
+      talk("Homeowner", "Frankfurt pan tiles, red concrete.", 21),
+      talk("Consultant", "And the meter cabinet in the hall?", 22),
+      talk("Homeowner", "Original wooden board with old screw fuses.", 23),
+      talk("Consultant", "How do you heat water at the moment?", 24),
+      talk("Homeowner", "With a three hundred litre storage tank.", 25),
+      talk("Consultant", "When would you like the project carried out?", 26),
+      talk("Homeowner", "In three or four months.", 27),
+      talk("Consultant", "The kids must love having the park next door.", 28),
+      talk("Homeowner", "Yes, they walk over there every afternoon after school.", 29),
+      talk("Consultant", "Are you planning a summer holiday this year?", 30),
+      talk("Homeowner", "Maybe two weeks in Italy in August.", 31),
+      talk("Consultant", "Did you catch the football match last night?", 32),
+      talk("Homeowner", "Only the second half, had to walk the dog first.", 33),
+      talk("Consultant", "My colleague also has a dog, same breed.", 34),
+      talk("Homeowner", "They shed a lot in summer, every corner of the hall.", 35),
+      talk("Consultant", "Almost done here, just packing my bag.", 36),
+      talk("Homeowner", "Take your time, no rush at all.", 37),
+      talk("Consultant", "I will email the paperwork next week.", 38),
+      talk("Homeowner", "Great, have a safe drive back.", 39),
+    ],
+  };
+  const kept = relevantSegments(chatty);
+  assert.ok(kept.length < Math.ceil(chatty.segments.length * 0.35), `kept ${kept.length} of ${chatty.segments.length}`);
+  for (const factLine of [11, 13, 21, 23, 25, 27]) {
+    assert.ok(kept.includes(factLine), `fact segment ${factLine} ("${chatty.segments[factLine].text}") was dropped`);
+  }
+  for (const chatterLine of [2, 3, 4, 5, 6, 9, 16, 30]) {
+    assert.ok(!kept.includes(chatterLine), `small-talk segment ${chatterLine} was unnecessarily kept`);
+  }
+});
+
 test("offline, nothing is sent even when a model is reachable", async () => {
   const n = seen.length;
   writeFileSync(join(dir, "photos", "extra.jpg"), "never sent");

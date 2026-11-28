@@ -47,17 +47,24 @@ export async function perceive(visitDir: string, file: string): Promise<Observat
   return clean;
 }
 
-/** Words that mark a segment as possibly about the home or the project. Small talk has none. */
-const DOMAIN = /roof|tile|slate|asbestos|cabinet|meter|fuse|panel|solar|pv|battery|storage|heat ?pump|boiler|heating|gas|oil|hot water|tank|shower|wallbox|charger|car|own|rent|tenant|landlord|listed|heritage|monument|scaffold|neighbo|fence|garden|basement|cellar|attic|garage|month|year|soon|asap|spring|summer|autumn|winter|budget|offer|quote|kwh|kw|insulat|window|radiator|underfloor|dach|zähler|wärmepumpe|speicher/i;
+/** Concrete site, equipment and checklist terms. Everyday words (year, month, car, own, soon) are left out so small talk is dropped. */
+const DOMAIN_TERM = /\b(roof(?:s|top|ing|er)?|tile(?:s|d)?|pantile\w*|beaver[- ]tail\w*|frankfurt|slate\w*|asbestos|eternit|corrugat\w*|fibre[- ]cement|fiber[- ]cement|pitch|rafter\w*|dormer\w*|meter\s*(?:cabinet\w*|box\w*|number\w*|slot\w*|location\w*|merge\w*|change\w*|reading\w*)|(?:active|second|only|separate|main)\s+meter\w*|spinning\s+disc|cabinet\w*|fuse(?:\s*box|\w*)|breaker\w*|mcb|rcd|(?:main|house|service)\s+connection|1\.8\.0|2\.8\.0|1\s+[A-Z]\s+[A-Z]\s+[A-Z]|photovolta\w*|pv|solar(?:\s+thermal|\s+panel\w*|\s+module\w*|\s+collector\w*|\s+tank\w*|\s+on)?|balcony\s+(?:module\w*|solar|power)|batter(?:y|ies)|wallbox\w*|ev\s+charger\w*|(?:want|after|like|only|just|interested\s+in|looking\s+at|thinking\s+about)\b[^.?!]{0,35}\bheat\s*pump\w*|boiler\w*|(?:gas|oil|pellet|wood|underfloor)\s+heating|instant(?:aneous)?\s+(?:water\s+)?heater\w*|hot\s+water|(?:water|buffer|storage|hybrid|oil)\s+tank\w*|cylinder\w*|radiator\w*|underfloor|listed(?:\s+building)?|heritage|monument|conservation\s+area|denkmal\w*|owner(?:-occupier|ship)?|landlord\w*|tenant\w*|primary\s+residence|we\s+rent|rented|scaffold(?:ing|s|er\w*)?|neighbou?r(?:'s|s'|ing|s)?|narrow\w*|tight\s+spot|passage\w*|doorway\w*|(?:stair\w*|door|ceiling|beam)\b[^.?!]{0,40}\b(?:wide|width|high|height|lowest|centimet\w*|cm)|kwp|kilowatt[- ]peak|14\s*a|paragraph\s+fourteen|enwg|module\s+(?:[12]|one|two)|eebus|relay|energy\s+manag\w*|date\s+of\s+birth|single[- ]family|multi[- ]family|semi[- ]detached|mid[- ]terrace\w*|terraced\s+house|detached\s+house|as\s+soon\s+as\s+possible|asap|(?:two|three|four|six|twelve|\d+)\s*(?:to|-|or|,)\s*(?:three|five|six|twelve|\d+)\s*months|dach\w*|zähler\w*|wärmepumpe\w*|speicher\w*)\b/i;
 
-/** Keeps segments with a domain term, plus the line before each one so answers keep their question. */
+/** Questions whose direct answer on the next line may carry a fact without repeating a domain noun. */
+const DOMAIN_QUESTION = /\b(own\s+the\s+(?:house|building|place|property)|are\s+you\s+the\s+owner|do\s+you\s+own|when\s+(?:would\s+you\s+like|should\s+(?:we|this|the\s+project)|do\s+we\s+install|you'd\s+be\s+ready)|ready\s+to\s+install|carried\s+out|timeframe|timeline|what\s+are\s+you\s+after|what\s+would\s+you\s+like|thinking\s+about\s+pv|heat\s+water|get\s+hot\s+water|hot\s+water\s+(?:made|supplied|done)|competing\s+offer|another\s+offer|other\s+offer|anything\s+else\s+i\s+should\s+know|date\s+of\s+birth|how\s+far\s+is\s+(?:it\s+to\s+)?the\s+neighbou?r)/i;
+
+/** Keeps segments with a domain term, plus direct question-and-answer pairs on domain topics. */
 export function relevantSegments(transcript: Transcript): number[] {
   const keep = new Set<number>();
-  transcript.segments.forEach((s, i) => {
-    if (!DOMAIN.test(s.text)) return;
+  const segs = transcript.segments;
+  segs.forEach((s, i) => {
+    const text = s.text.trim();
+    const hasTerm = DOMAIN_TERM.test(text);
+    const hasQuestion = DOMAIN_QUESTION.test(text);
+    if (!hasTerm && !hasQuestion) return;
     keep.add(i);
-    if (i > 0) keep.add(i - 1);
-    if (i + 1 < transcript.segments.length && s.text.trim().endsWith("?")) keep.add(i + 1);
+    if ((text.endsWith("?") || hasQuestion) && i + 1 < segs.length) keep.add(i + 1);
+    if (i > 0 && segs[i - 1].text.trim().endsWith("?")) keep.add(i - 1);
   });
   return [...keep].sort((a, b) => a - b);
 }
