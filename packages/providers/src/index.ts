@@ -156,3 +156,4 @@ export async function askTools(stage: Stage, cacheKey: unknown, cacheDir: string
 
 export * from "./vonage.ts";
 export { gradiumStatus, beforeYouLeaveSpeech, synthesizeSpeech } from "./gradium.ts";
+export * from "./clickhouse.ts";

@@ -1,0 +1,235 @@
+/**
+ * ClickHouse persistence and query over HTTPS (port 8443) with plain SQL and zero client libraries.
+ */
+import type { Score } from "../../pipeline/src/score.ts";
+import type { Filled, FilledItem } from "../../pipeline/src/types.ts";
+import { loadEnv } from "./index.ts";
+
+export type ClickHouseStatus =
+  | { ok: true; url: string; user: string; password: string }
+  | { ok: false; reason: string };
+
+/**
+ * Normalizes a ClickHouse URL ensuring port 8443 for HTTPS if omitted.
+ */
+export function normalizeClickHouseUrl(raw: string): string {
+  const trimmed = raw.trim();
+  const withProto = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  const parsed = new URL(withProto);
+  if (!parsed.port) {
+    if (parsed.protocol === "https:") {
+      parsed.port = "8443";
+    } else if (parsed.protocol === "http:") {
+      parsed.port = "8123";
+    }
+  }
+  const cleanPath = parsed.pathname === "/" ? "" : parsed.pathname.replace(/\/$/, "");
+  return `${parsed.protocol}//${parsed.hostname}${parsed.port ? `:${parsed.port}` : ""}${cleanPath}`;
+}
+
+/**
+ * Reads .env via loadEnv() and checks ClickHouse configuration.
+ */
+export function clickhouseStatus(): ClickHouseStatus {
+  loadEnv();
+  const rawUrl = process.env.CLICKHOUSE_URL?.trim();
+  const user = process.env.CLICKHOUSE_USER?.trim();
+  const password = process.env.CLICKHOUSE_PASSWORD ?? "";
+
+  if (!rawUrl) return { ok: false, reason: "No CLICKHOUSE_URL in .env." };
+  if (!user) return { ok: false, reason: "No CLICKHOUSE_USER in .env." };
+  if (!password) return { ok: false, reason: "No CLICKHOUSE_PASSWORD in .env." };
+
+  try {
+    const url = normalizeClickHouseUrl(rawUrl);
+    return { ok: true, url, user, password };
+  } catch (err) {
+    return { ok: false, reason: `Invalid CLICKHOUSE_URL: ${(err as Error).message}` };
+  }
+}
+
+/**
+ * Safely escapes string literals for ClickHouse plain SQL.
+ */
+export function escapeSql(val: string): string {
+  return val
+    .replace(/\\/g, "\\\\")
+    .replace(/'/g, "\\'")
+    .replace(/\0/g, "\\0")
+    .replace(/[\b]/g, "\\b")
+    .replace(/\f/g, "\\f")
+    .replace(/\n/g, "\\n")
+    .replace(/\r/g, "\\r")
+    .replace(/\t/g, "\\t");
+}
+
+/**
+ * Sends a plain SQL query over HTTP(S) to ClickHouse.
+ */
+export async function queryClickHouse(sql: string): Promise<string> {
+  const status = clickhouseStatus();
+  if (!status.ok) throw new Error(status.reason);
+
+  const res = await fetch(status.url, {
+    method: "POST",
+    headers: {
+      "X-ClickHouse-User": status.user,
+      "X-ClickHouse-Key": status.password,
+    },
+    body: sql,
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`ClickHouse error (${res.status}): ${errText.trim()}`);
+  }
+
+  return await res.text();
+}
+
+/**
+ * Executes a plain SQL statement against ClickHouse.
+ */
+export async function execClickHouse(sql: string): Promise<void> {
+  await queryClickHouse(sql);
+}
+
+/**
+ * Creates the required Jagro tables if they do not exist.
+ */
+export async function ensureClickHouseTables(): Promise<void> {
+  const status = clickhouseStatus();
+  if (!status.ok) return;
+
+  const visitsTableSql =
+    "CREATE TABLE IF NOT EXISTS jagro_visits (" +
+    "visit_id String, " +
+    "visit_date Date, " +
+    "checklist String, " +
+    "state String, " +
+    "filled_count UInt32, " +
+    "person_count UInt32, " +
+    "conflict_count UInt32, " +
+    "missing_count UInt32, " +
+    "high_flags UInt32, " +
+    "model_calls UInt32, " +
+    "filled_json String, " +
+    "updated_at DateTime DEFAULT now()" +
+    ") ENGINE = ReplacingMergeTree(updated_at) " +
+    "ORDER BY (visit_date, visit_id)";
+
+  const evalsTableSql =
+    "CREATE TABLE IF NOT EXISTS jagro_evals (" +
+    "run_at DateTime DEFAULT now(), " +
+    "report_json String" +
+    ") ENGINE = MergeTree() " +
+    "ORDER BY run_at";
+
+  await execClickHouse(visitsTableSql);
+  await execClickHouse(evalsTableSql);
+}
+
+const isOpen = (i: FilledItem) =>
+  i.status !== "filled" && i.type !== "Signature" && !(i.type === "Freetext" && i.status === "missing");
+
+/**
+ * Saves a filled visit record to ClickHouse.
+ */
+export async function saveVisitToClickHouse(id: string, visitDate: string, filled: Filled): Promise<void> {
+  const status = clickhouseStatus();
+  if (!status.ok) return;
+
+  const date = visitDate.includes("T") ? visitDate.split("T")[0] : visitDate;
+  const checklist = filled.checklist ?? "";
+
+  const items = (filled.order && filled.order.length > 0
+    ? filled.order.map((k) => filled.items?.[k]).filter(Boolean)
+    : Object.values(filled.items || {})
+  ).filter((i) => i.type !== "Signature");
+
+  const counts = { filled: 0, person: 0, conflict: 0, missing: 0 };
+  for (const i of items) {
+    if (i.status === "filled") counts.filled += 1;
+    else if (i.status === "conflict") counts.conflict += 1;
+    else if (i.status === "missing") counts.missing += 1;
+    else counts.person += 1;
+  }
+
+  const high = (filled.flags || []).filter((f) => f.level === "high").length;
+  const open = items.filter(isOpen).length;
+  const state = high > 0 ? "High flag" : open > 0 ? "Needs review" : "Ready to plan";
+  const modelCalls = filled.usage?.model_calls ?? 0;
+  const filledJson = JSON.stringify(filled);
+
+  const insertSql =
+    "INSERT INTO jagro_visits (" +
+    "visit_id, visit_date, checklist, state, " +
+    "filled_count, person_count, conflict_count, missing_count, " +
+    "high_flags, model_calls, filled_json" +
+    ") VALUES (" +
+    `'${escapeSql(id)}', ` +
+    `'${escapeSql(date)}', ` +
+    `'${escapeSql(checklist)}', ` +
+    `'${escapeSql(state)}', ` +
+    `${counts.filled}, ` +
+    `${counts.person}, ` +
+    `${counts.conflict}, ` +
+    `${counts.missing}, ` +
+    `${high}, ` +
+    `${modelCalls}, ` +
+    `'${escapeSql(filledJson)}'` +
+    ")";
+
+  await execClickHouse(insertSql);
+}
+
+/**
+ * Saves an evaluation score record to ClickHouse.
+ */
+export async function saveEvalToClickHouse(score: Score): Promise<void> {
+  const status = clickhouseStatus();
+  if (!status.ok) return;
+
+  const reportJson = JSON.stringify(score);
+  const insertSql = `INSERT INTO jagro_evals (report_json) VALUES ('${escapeSql(reportJson)}')`;
+  await execClickHouse(insertSql);
+}
+
+/**
+ * Loads visits from ClickHouse with optional date range filtering.
+ */
+export async function loadVisitsFromClickHouse(filter?: {
+  from?: string;
+  to?: string;
+}): Promise<{ id: string; date: string; filled: Filled }[]> {
+  const status = clickhouseStatus();
+  if (!status.ok) return [];
+
+  const conditions: string[] = [];
+  if (filter?.from) {
+    conditions.push(`visit_date >= '${escapeSql(filter.from)}'`);
+  }
+  if (filter?.to) {
+    conditions.push(`visit_date <= '${escapeSql(filter.to)}'`);
+  }
+
+  const whereClause = conditions.length > 0 ? ` WHERE ${conditions.join(" AND ")}` : "";
+  const sql = `SELECT visit_id, toString(visit_date) AS visit_date, filled_json FROM jagro_visits FINAL${whereClause} ORDER BY visit_date, visit_id FORMAT JSONEachRow`;
+
+  const text = await queryClickHouse(sql);
+  const trimmed = text.trim();
+  if (!trimmed) return [];
+
+  const rows: { id: string; date: string; filled: Filled }[] = [];
+  for (const line of trimmed.split("\n")) {
+    const l = line.trim();
+    if (!l) continue;
+    const row = JSON.parse(l);
+    rows.push({
+      id: row.visit_id ?? row.id,
+      date: row.visit_date ?? row.date,
+      filled: JSON.parse(row.filled_json) as Filled,
+    });
+  }
+  return rows;
+}
