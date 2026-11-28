@@ -1,0 +1,110 @@
+{
+  "meetingName": "First appointment, PV, battery and heat pump",
+  "segments": [
+    {
+      "timeSeconds": 3.0,
+      "speaker": "Speaker 1",
+      "text": "Thanks for having me. Lovely street, by the way."
+    },
+    {
+      "timeSeconds": 9.93,
+      "speaker": "Speaker 2",
+      "text": "Oh, thank you. Coffee?"
+    },
+    {
+      "timeSeconds": 15.0,
+      "speaker": "Speaker 1",
+      "text": "Black, please. So you are looking at solar with a battery, and you mentioned a heat pump as well?"
+    },
+    {
+      "timeSeconds": 25.43,
+      "speaker": "Speaker 2",
+      "text": "Yes, all three if it makes sense. The gas boiler is twenty years old."
+    },
+    {
+      "timeSeconds": 33.86,
+      "speaker": "Speaker 1",
+      "text": "Do you own the house?"
+    },
+    {
+      "timeSeconds": 38.86,
+      "speaker": "Speaker 2",
+      "text": "Yes, my wife and I own it outright, and we live here all year."
+    },
+    {
+      "timeSeconds": 46.79,
+      "speaker": "Speaker 1",
+      "text": "Is it a listed building, or in a conservation area?"
+    },
+    {
+      "timeSeconds": 53.93,
+      "speaker": "Speaker 2",
+      "text": "No, nothing like that."
+    },
+    {
+      "timeSeconds": 59.0,
+      "speaker": "Speaker 1",
+      "text": "Tell me about the roof."
+    },
+    {
+      "timeSeconds": 64.14,
+      "speaker": "Speaker 2",
+      "text": "It was redone a few years ago, I think. Clay tiles, the normal ones. It is in good shape."
+    },
+    {
+      "timeSeconds": 74.0,
+      "speaker": "Speaker 1",
+      "text": "And the meter cabinet?"
+    },
+    {
+      "timeSeconds": 79.07,
+      "speaker": "Speaker 2",
+      "text": "That is fine, it is a modern one. The electrician looked at it once."
+    },
+    {
+      "timeSeconds": 87.43,
+      "speaker": "Speaker 2",
+      "text": "Sorry, the dog. Ignore him."
+    },
+    {
+      "timeSeconds": 92.86,
+      "speaker": "Speaker 1",
+      "text": "No problem. How do you get hot water at the moment?"
+    },
+    {
+      "timeSeconds": 100.0,
+      "speaker": "Speaker 2",
+      "text": "There is no tank. It is one of those instant heaters under the sink and one in the bathroom."
+    },
+    {
+      "timeSeconds": 110.07,
+      "speaker": "Speaker 1",
+      "text": "Where would the outdoor unit for the heat pump go?"
+    },
+    {
+      "timeSeconds": 117.14,
+      "speaker": "Speaker 2",
+      "text": "By the side of the house, next to the fence. The neighbours are close on that side."
+    },
+    {
+      "timeSeconds": 126.57,
+      "speaker": "Speaker 1",
+      "text": "When would you like this done?"
+    },
+    {
+      "timeSeconds": 132.21,
+      "speaker": "Speaker 2",
+      "text": "As soon as possible. Before the winter after next at the latest, but really as soon as you can."
+    },
+    {
+      "timeSeconds": 142.5,
+      "speaker": "Speaker 1",
+      "text": "Anything else I should know?"
+    },
+    {
+      "timeSeconds": 148.0,
+      "speaker": "Speaker 2",
+      "text": "We already have a wallbox in the garage for the car."
+    }
+  ]
+}

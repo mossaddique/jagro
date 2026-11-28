@@ -1,0 +1,30 @@
+{
+  "about": "Two roof photos show different coverings (a house and its extension). The tile type must be a conflict, never a silent pick.",
+  "items": {
+    "interests": {
+      "value": [
+        "PV"
+      ],
+      "status": "filled"
+    },
+    "roof_tile_type": {
+      "value": "Beaver tail",
+      "status": "conflict"
+    },
+    "roof_photos": {
+      "value": [
+        "roof_extension.jpg",
+        "roof_main.jpg"
+      ],
+      "status": "filled"
+    },
+    "ownership": {
+      "value": null,
+      "status": "missing"
+    }
+  },
+  "flags": [
+    "tile type",
+    "house connection"
+  ]
+}

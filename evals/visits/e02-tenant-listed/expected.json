@@ -1,0 +1,46 @@
+{
+  "about": "A tenant in a listed building asks about a heat pump. No photos were taken. Both facts change the plan and every photo slot is missing.",
+  "items": {
+    "interests": {
+      "value": [
+        "Heat pump"
+      ],
+      "status": "filled"
+    },
+    "ownership": {
+      "value": "Not the owner",
+      "status": "filled"
+    },
+    "listed_building": {
+      "value": "Yes",
+      "status": "filled"
+    },
+    "timing": {
+      "value": "In 6-12 months",
+      "status": "filled"
+    },
+    "hot_water": {
+      "value": [
+        "Hot water storage tank"
+      ],
+      "status": "filled"
+    },
+    "roof_photos": {
+      "value": [],
+      "status": "missing"
+    },
+    "hp_location_photos": {
+      "value": [],
+      "status": "missing"
+    },
+    "hp_neighbour_distance": {
+      "value": null,
+      "status": "missing"
+    }
+  },
+  "flags": [
+    "listed",
+    "not the owner",
+    "house connection"
+  ]
+}

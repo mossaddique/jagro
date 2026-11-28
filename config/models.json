@@ -1,0 +1,36 @@
+{
+  "mode": "cloud",
+  "note": "mode is cloud or local; the JAGRO_MODE environment variable overrides it. Model names for cloud are TO SET from the Gemini skill's current list.",
+  "endpoints": {
+    "cloud": {
+      "baseUrl": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "keyEnv": "GEMINI_API_KEY",
+      "models": {
+        "perceive": "gemini-3.8-flash",
+        "listen": "gemini-3.8-flash",
+        "verify": "gemini-3.8-flash",
+        "map": "gemini-3.8-flash"
+      },
+      "listenStyle": "whole"
+    },
+    "local": {
+      "baseUrl": "http://127.0.0.1:8080/v1",
+      "keyEnv": "",
+      "models": {
+        "perceive": "qwen3.5-vl",
+        "listen": "jagro-listen",
+        "verify": "qwen3.5-vl",
+        "map": "qwen3.5-vl"
+      },
+      "listenStyle": "pairs"
+    }
+  },
+  "limits": {
+    "max_model_calls_per_day": 400,
+    "max_search_calls_per_day": 30,
+    "max_retries": 2
+  },
+  "verify_max_photos": 8,
+  "build_agents": [],
+  "notes": "Cloud model names follow the example in Google's OpenAI compatibility page on 28 Nov 2026. Confirm them with the Gemini skill before the first real run. Local names are whatever the llama.cpp server was started with."
+}

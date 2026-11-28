@@ -1,0 +1,19 @@
+{
+  "category": "meter_cabinet",
+  "observations": [
+    {
+      "fact": "cabinet_backing",
+      "value": "wooden board",
+      "confidence": 0.9
+    },
+    {
+      "fact": "fuse_type",
+      "value": "screw fuses",
+      "confidence": 0.85
+    }
+  ],
+  "quality": {
+    "blur": false,
+    "usable": true
+  }
+}

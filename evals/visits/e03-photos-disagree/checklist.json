@@ -1,0 +1,400 @@
+{
+  "name": "Test visit e03-photos-disagree",
+  "type": "h360Offer",
+  "blocks": [
+    {
+      "name": "General",
+      "textColor": "#14201c",
+      "backgroundColor": "#eef3f1",
+      "segments": [
+        {
+          "name": "Customer",
+          "textColor": "#14201c",
+          "backgroundColor": "#eef3f1",
+          "items": [
+            {
+              "id": "interests",
+              "type": "Checkbox",
+              "title": "What is the customer interested in?",
+              "description": "",
+              "parts": [
+                {
+                  "id": "p1",
+                  "text": "PV",
+                  "required": false
+                },
+                {
+                  "id": "p2",
+                  "text": "Battery",
+                  "required": false
+                },
+                {
+                  "id": "p3",
+                  "text": "Heat pump",
+                  "required": false
+                },
+                {
+                  "id": "p4",
+                  "text": "Wallbox",
+                  "required": false
+                }
+              ]
+            },
+            {
+              "id": "ownership",
+              "type": "Radio",
+              "title": "Ownership",
+              "description": "",
+              "required": true,
+              "isDropdown": false,
+              "parts": [
+                {
+                  "id": "p1",
+                  "text": "Owner and primary residence"
+                },
+                {
+                  "id": "p2",
+                  "text": "Owner only"
+                },
+                {
+                  "id": "p3",
+                  "text": "Not the owner"
+                }
+              ]
+            },
+            {
+              "id": "listed_building",
+              "type": "Radio",
+              "title": "Is the building listed (heritage protection)?",
+              "description": "",
+              "required": true,
+              "isDropdown": false,
+              "parts": [
+                {
+                  "id": "p1",
+                  "text": "Yes"
+                },
+                {
+                  "id": "p2",
+                  "text": "No"
+                }
+              ]
+            },
+            {
+              "id": "timing",
+              "type": "Radio",
+              "title": "When should the project be carried out?",
+              "description": "",
+              "required": true,
+              "isDropdown": false,
+              "parts": [
+                {
+                  "id": "p1",
+                  "text": "As soon as possible"
+                },
+                {
+                  "id": "p2",
+                  "text": "In 2-3 months"
+                },
+                {
+                  "id": "p3",
+                  "text": "In 4-6 months"
+                },
+                {
+                  "id": "p4",
+                  "text": "In 6-12 months"
+                }
+              ]
+            },
+            {
+              "id": "notes",
+              "type": "Freetext",
+              "title": "Anything else the planner should know",
+              "description": "",
+              "required": false,
+              "rows": 3,
+              "isSingleLine": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "PV",
+      "textColor": "#14201c",
+      "backgroundColor": "#eef3f1",
+      "segments": [
+        {
+          "name": "Roof",
+          "textColor": "#14201c",
+          "backgroundColor": "#eef3f1",
+          "items": [
+            {
+              "id": "roof_heading",
+              "type": "Title",
+              "title": "Roof"
+            },
+            {
+              "id": "roof_tile_type",
+              "type": "Radio",
+              "title": "Tile type",
+              "description": "",
+              "required": true,
+              "isDropdown": false,
+              "parts": [
+                {
+                  "id": "p1",
+                  "text": "Beaver tail"
+                },
+                {
+                  "id": "p2",
+                  "text": "Flat tile"
+                },
+                {
+                  "id": "p3",
+                  "text": "Pantile"
+                },
+                {
+                  "id": "p4",
+                  "text": "Frankfurt pan tile"
+                },
+                {
+                  "id": "p5",
+                  "text": "Other"
+                }
+              ]
+            },
+            {
+              "id": "roof_photos",
+              "type": "Image",
+              "title": "Photos of the roof surfaces",
+              "description": "",
+              "parts": [
+                {
+                  "id": "p1",
+                  "title": "Roof surfaces to cover",
+                  "description": "",
+                  "required": true,
+                  "maxAttachments": 10,
+                  "allowedAttachmentType": "Image"
+                }
+              ]
+            },
+            {
+              "id": "scaffolding",
+              "type": "Radio",
+              "title": "Can scaffolding be put up?",
+              "description": "",
+              "required": true,
+              "isDropdown": false,
+              "parts": [
+                {
+                  "id": "p1",
+                  "text": "Yes"
+                },
+                {
+                  "id": "p2",
+                  "text": "No"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Electrical",
+          "textColor": "#14201c",
+          "backgroundColor": "#eef3f1",
+          "items": [
+            {
+              "id": "meter_cabinet_replacement",
+              "type": "Radio",
+              "title": "Meter cabinet replacement",
+              "description": "",
+              "required": true,
+              "isDropdown": false,
+              "parts": [
+                {
+                  "id": "p1",
+                  "text": "Yes"
+                },
+                {
+                  "id": "p2",
+                  "text": "No"
+                },
+                {
+                  "id": "p3",
+                  "text": "Not sure"
+                }
+              ]
+            },
+            {
+              "id": "meter_cabinet_photos",
+              "type": "Image",
+              "title": "Photos of the meter cabinet",
+              "description": "",
+              "parts": [
+                {
+                  "id": "p1",
+                  "title": "Open meter cabinet",
+                  "description": "",
+                  "required": true,
+                  "maxAttachments": 10,
+                  "allowedAttachmentType": "Image"
+                }
+              ]
+            },
+            {
+              "id": "house_connection_photos",
+              "type": "Image",
+              "title": "House connection box and main fuse",
+              "description": "",
+              "parts": [
+                {
+                  "id": "p1",
+                  "title": "House connection box, cover open",
+                  "description": "",
+                  "required": true,
+                  "maxAttachments": 10,
+                  "allowedAttachmentType": "Image"
+                }
+              ]
+            },
+            {
+              "id": "existing_systems",
+              "type": "Checkbox",
+              "title": "Existing systems",
+              "description": "",
+              "parts": [
+                {
+                  "id": "p1",
+                  "text": "PV",
+                  "required": false
+                },
+                {
+                  "id": "p2",
+                  "text": "Solar thermal",
+                  "required": false
+                },
+                {
+                  "id": "p3",
+                  "text": "Wallbox",
+                  "required": false
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Heat pump",
+      "textColor": "#14201c",
+      "backgroundColor": "#eef3f1",
+      "segments": [
+        {
+          "name": "Heat pump",
+          "textColor": "#14201c",
+          "backgroundColor": "#eef3f1",
+          "items": [
+            {
+              "id": "hp_neighbour_distance",
+              "type": "Radio",
+              "title": "Distance from heat pump location to neighbours",
+              "description": "",
+              "required": true,
+              "isDropdown": false,
+              "parts": [
+                {
+                  "id": "p1",
+                  "text": "> 50 m"
+                },
+                {
+                  "id": "p2",
+                  "text": "20-50 m"
+                },
+                {
+                  "id": "p3",
+                  "text": "10-20 m"
+                },
+                {
+                  "id": "p4",
+                  "text": "5-10 m"
+                },
+                {
+                  "id": "p5",
+                  "text": "< 5 m"
+                }
+              ]
+            },
+            {
+              "id": "hp_location_photos",
+              "type": "Image",
+              "title": "Heat pump location outdoors",
+              "description": "",
+              "parts": [
+                {
+                  "id": "p1",
+                  "title": "Location, showing some of the surroundings",
+                  "description": "",
+                  "required": true,
+                  "maxAttachments": 10,
+                  "allowedAttachmentType": "Image"
+                }
+              ]
+            },
+            {
+              "id": "hot_water",
+              "type": "Checkbox",
+              "title": "How is hot water supplied?",
+              "description": "",
+              "parts": [
+                {
+                  "id": "p1",
+                  "text": "Hot water storage tank",
+                  "required": false
+                },
+                {
+                  "id": "p2",
+                  "text": "Instantaneous water heater",
+                  "required": false
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "conditionalAction": {
+        "action": "show",
+        "condition": {
+          "type": "partFilled",
+          "filled": true,
+          "itemId": "interests",
+          "partId": "p3"
+        }
+      }
+    },
+    {
+      "name": "Sign-off",
+      "textColor": "#14201c",
+      "backgroundColor": "#eef3f1",
+      "segments": [
+        {
+          "name": "Sign-off",
+          "textColor": "#14201c",
+          "backgroundColor": "#eef3f1",
+          "items": [
+            {
+              "id": "signature",
+              "type": "Signature",
+              "title": "Consultant signature",
+              "description": "",
+              "required": true,
+              "locksSegment": true,
+              "signingPersonType": "User"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "category": "house_connection",
+  "observations": [
+    {
+      "fact": "main_fuse_rating_a",
+      "value": 63,
+      "confidence": 0.85
+    }
+  ],
+  "quality": {
+    "blur": false,
+    "usable": true
+  }
+}

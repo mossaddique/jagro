@@ -1,0 +1,55 @@
+{
+  "meetingName": "e01-modern-home",
+  "segments": [
+    {
+      "timeSeconds": 4.0,
+      "speaker": "Speaker 1",
+      "text": "Good morning. Did you find parking all right?"
+    },
+    {
+      "timeSeconds": 11.5,
+      "speaker": "Speaker 2",
+      "text": "We want solar on the roof and a battery in the cellar."
+    },
+    {
+      "timeSeconds": 19.0,
+      "speaker": "Speaker 1",
+      "text": "Do you own the house and live in it?"
+    },
+    {
+      "timeSeconds": 26.5,
+      "speaker": "Speaker 2",
+      "text": "Yes, it is ours and we live here."
+    },
+    {
+      "timeSeconds": 34.0,
+      "speaker": "Speaker 1",
+      "text": "Is the building listed?"
+    },
+    {
+      "timeSeconds": 41.5,
+      "speaker": "Speaker 2",
+      "text": "No, it was built in 2015."
+    },
+    {
+      "timeSeconds": 49.0,
+      "speaker": "Speaker 1",
+      "text": "Can scaffolding go up around the house?"
+    },
+    {
+      "timeSeconds": 56.5,
+      "speaker": "Speaker 2",
+      "text": "Yes, there is space on all sides for scaffolding."
+    },
+    {
+      "timeSeconds": 64.0,
+      "speaker": "Speaker 1",
+      "text": "When would you like it done?"
+    },
+    {
+      "timeSeconds": 71.5,
+      "speaker": "Speaker 2",
+      "text": "In two or three months would suit us."
+    }
+  ]
+}

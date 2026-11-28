@@ -1,0 +1,48 @@
+{
+  "facts": [
+    {
+      "key": "interests",
+      "value": [
+        "heat pump"
+      ],
+      "segment": 1,
+      "quote": "only interested in a heat pump",
+      "confidence": 0.9,
+      "hedged": false
+    },
+    {
+      "key": "ownership",
+      "value": "tenant",
+      "segment": 3,
+      "quote": "No, we rent",
+      "confidence": 0.9,
+      "hedged": false
+    },
+    {
+      "key": "listed_building",
+      "value": true,
+      "segment": 5,
+      "quote": "it is a listed building",
+      "confidence": 0.9,
+      "hedged": false
+    },
+    {
+      "key": "hot_water",
+      "value": [
+        "tank"
+      ],
+      "segment": 7,
+      "quote": "big storage tank in the basement",
+      "confidence": 0.9,
+      "hedged": false
+    },
+    {
+      "key": "timing",
+      "value": "6-12 months",
+      "segment": 9,
+      "quote": "next six to twelve months",
+      "confidence": 0.9,
+      "hedged": false
+    }
+  ]
+}

@@ -1,0 +1,59 @@
+{
+  "about": "A recent house, solar and battery only. Nothing should be flagged high and the heat pump block stays hidden.",
+  "items": {
+    "interests": {
+      "value": [
+        "PV",
+        "Battery"
+      ],
+      "status": "filled"
+    },
+    "ownership": {
+      "value": "Owner and primary residence",
+      "status": "filled"
+    },
+    "listed_building": {
+      "value": "No",
+      "status": "filled"
+    },
+    "timing": {
+      "value": "In 2-3 months",
+      "status": "filled"
+    },
+    "roof_tile_type": {
+      "value": "Pantile",
+      "status": "filled"
+    },
+    "scaffolding": {
+      "value": "Yes",
+      "status": "filled"
+    },
+    "meter_cabinet_replacement": {
+      "value": "No",
+      "status": "filled"
+    },
+    "roof_photos": {
+      "value": [
+        "roof_a.jpg"
+      ],
+      "status": "filled"
+    },
+    "meter_cabinet_photos": {
+      "value": [
+        "cabinet_a.jpg"
+      ],
+      "status": "filled"
+    },
+    "house_connection_photos": {
+      "value": [
+        "hak_a.jpg"
+      ],
+      "status": "filled"
+    },
+    "existing_systems": {
+      "value": [],
+      "status": "missing"
+    }
+  },
+  "flags": []
+}

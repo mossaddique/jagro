@@ -1,0 +1,630 @@
+{
+  "needs_human_below": 0.7,
+  "derived": [
+    {
+      "key": "meter_cabinet_outdated",
+      "value": true,
+      "when_any": [
+        {
+          "fact": "cabinet_backing",
+          "contains": [
+            "wood"
+          ]
+        },
+        {
+          "fact": "fuse_type",
+          "contains": [
+            "screw"
+          ]
+        },
+        {
+          "fact": "free_space",
+          "contains": [
+            "none",
+            "no free"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "meter_cabinet_outdated",
+      "value": true,
+      "when_any": [
+        {
+          "fact": "meter_cabinet_state",
+          "contains": [
+            "old",
+            "outdated",
+            "original"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "meter_cabinet_outdated",
+      "value": false,
+      "when_any": [
+        {
+          "fact": "meter_cabinet_state",
+          "contains": [
+            "modern",
+            "new",
+            "recent",
+            "replaced"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "has_solar_thermal",
+      "value": true,
+      "when_any": [
+        {
+          "fact": "existing_system",
+          "contains": [
+            "solar thermal"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "meter_cabinet_outdated",
+      "value": false,
+      "when_any": [
+        {
+          "fact": "fuse_type",
+          "contains": [
+            "circuit breaker",
+            "mcb",
+            "rcd"
+          ]
+        }
+      ]
+    }
+  ],
+  "choices": [
+    {
+      "id": "interests",
+      "titles": [
+        "interested in"
+      ],
+      "types": [
+        "Checkbox",
+        "Radio"
+      ],
+      "fact": "interests",
+      "map": [
+        {
+          "when": [
+            "pv",
+            "solar",
+            "photovolt"
+          ],
+          "part": [
+            "pv",
+            "solar"
+          ]
+        },
+        {
+          "when": [
+            "battery",
+            "storage"
+          ],
+          "part": [
+            "battery"
+          ]
+        },
+        {
+          "when": [
+            "heat pump"
+          ],
+          "part": [
+            "heat pump"
+          ]
+        },
+        {
+          "when": [
+            "wallbox",
+            "charger"
+          ],
+          "part": [
+            "wallbox"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ownership",
+      "titles": [
+        "ownership",
+        "own the building",
+        "owner"
+      ],
+      "types": [
+        "Radio"
+      ],
+      "fact": "ownership",
+      "map": [
+        {
+          "when": [
+            "owner_occupier",
+            "owner occupier",
+            "primary residence"
+          ],
+          "part": [
+            "owner and primary residence",
+            "yes"
+          ]
+        },
+        {
+          "when": [
+            "owner_only",
+            "landlord"
+          ],
+          "part": [
+            "owner only",
+            "yes"
+          ]
+        },
+        {
+          "when": [
+            "tenant",
+            "not_owner",
+            "not the owner"
+          ],
+          "part": [
+            "not the owner",
+            "no"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "listed_building",
+      "titles": [
+        "heritage",
+        "listed"
+      ],
+      "types": [
+        "Radio"
+      ],
+      "fact": "listed_building",
+      "map": [
+        {
+          "when": [
+            "true",
+            "yes"
+          ],
+          "part": [
+            "yes"
+          ]
+        },
+        {
+          "when": [
+            "false",
+            "no"
+          ],
+          "part": [
+            "no"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "timing",
+      "titles": [
+        "carried out",
+        "implementation timing",
+        "timeframe",
+        "timeline",
+        "when should the project"
+      ],
+      "types": [
+        "Radio"
+      ],
+      "fact": "timing",
+      "map": [
+        {
+          "when": [
+            "asap",
+            "as soon as possible"
+          ],
+          "part": [
+            "as soon as possible",
+            "asap"
+          ]
+        },
+        {
+          "when": [
+            "2-3"
+          ],
+          "part": [
+            "2-3 months"
+          ]
+        },
+        {
+          "when": [
+            "4-6"
+          ],
+          "part": [
+            "4-6 months",
+            "6 months"
+          ]
+        },
+        {
+          "when": [
+            "6-12",
+            "next year"
+          ],
+          "part": [
+            "6-12 months",
+            "later"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tile_type",
+      "titles": [
+        "roof covering",
+        "tile profile",
+        "tile type"
+      ],
+      "types": [
+        "Radio"
+      ],
+      "fact": "roof_covering",
+      "map": [
+        {
+          "when": [
+            "fibre cement",
+            "fiber cement",
+            "corrugated",
+            "eternit",
+            "slate",
+            "metal",
+            "bitumen"
+          ],
+          "part": [
+            "other"
+          ]
+        },
+        {
+          "when": [
+            "beaver"
+          ],
+          "part": [
+            "beaver tail"
+          ]
+        },
+        {
+          "when": [
+            "flat tile"
+          ],
+          "part": [
+            "flat tile"
+          ]
+        },
+        {
+          "when": [
+            "frankfurt"
+          ],
+          "part": [
+            "frankfurt"
+          ]
+        },
+        {
+          "when": [
+            "pantile",
+            "hollow pan"
+          ],
+          "part": [
+            "pantile",
+            "hollow pan tile"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "scaffolding",
+      "titles": [
+        "scaffolding"
+      ],
+      "types": [
+        "Radio"
+      ],
+      "fact": "scaffolding_possible",
+      "map": [
+        {
+          "when": [
+            "true",
+            "yes"
+          ],
+          "part": [
+            "yes"
+          ]
+        },
+        {
+          "when": [
+            "false",
+            "no"
+          ],
+          "part": [
+            "no"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "meter_cabinet_replacement",
+      "titles": [
+        "cabinet replacement",
+        "meter cabinet replacement",
+        "meter cabinet require"
+      ],
+      "types": [
+        "Radio"
+      ],
+      "fact": "meter_cabinet_outdated",
+      "map": [
+        {
+          "when": [
+            "true",
+            "yes"
+          ],
+          "part": [
+            "yes"
+          ]
+        },
+        {
+          "when": [
+            "false",
+            "no"
+          ],
+          "part": [
+            "no"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "solar_thermal",
+      "titles": [
+        "solar thermal"
+      ],
+      "types": [
+        "Radio"
+      ],
+      "fact": "has_solar_thermal",
+      "map": [
+        {
+          "when": [
+            "true",
+            "yes"
+          ],
+          "part": [
+            "yes"
+          ]
+        },
+        {
+          "when": [
+            "false",
+            "no"
+          ],
+          "part": [
+            "no"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "existing_systems",
+      "titles": [
+        "existing systems"
+      ],
+      "types": [
+        "Checkbox"
+      ],
+      "fact": "existing_system",
+      "map": [
+        {
+          "when": [
+            "solar thermal"
+          ],
+          "part": [
+            "solar thermal"
+          ]
+        },
+        {
+          "when": [
+            "pv",
+            "photovolt"
+          ],
+          "part": [
+            "pv"
+          ]
+        },
+        {
+          "when": [
+            "wallbox",
+            "charger"
+          ],
+          "part": [
+            "wallbox"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "neighbour_distance",
+      "titles": [
+        "neighboring",
+        "neighbors",
+        "neighbour",
+        "neighbouring",
+        "neighbours"
+      ],
+      "types": [
+        "Radio"
+      ],
+      "fact": "distance_to_neighbour_m",
+      "ranges": [
+        {
+          "below": 5,
+          "part": [
+            "<5"
+          ]
+        },
+        {
+          "below": 10,
+          "part": [
+            "5-10"
+          ]
+        },
+        {
+          "below": 20,
+          "part": [
+            "10-20"
+          ]
+        },
+        {
+          "below": 50,
+          "part": [
+            "20-50"
+          ]
+        },
+        {
+          "part": [
+            ">50"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hot_water",
+      "titles": [
+        "hot water supplied",
+        "hot water"
+      ],
+      "types": [
+        "Checkbox",
+        "Radio"
+      ],
+      "fact": "hot_water",
+      "map": [
+        {
+          "when": [
+            "instantaneous",
+            "instant",
+            "flow heater",
+            "combi"
+          ],
+          "part": [
+            "instantaneous"
+          ]
+        },
+        {
+          "when": [
+            "tank",
+            "cylinder",
+            "storage"
+          ],
+          "part": [
+            "tank"
+          ]
+        }
+      ]
+    }
+  ],
+  "freetext": [
+    {
+      "id": "notes",
+      "titles": [
+        "anything else",
+        "notes",
+        "remarks",
+        "other information"
+      ],
+      "fact": "note"
+    }
+  ],
+  "slots": [
+    {
+      "category": "house_connection",
+      "titles": [
+        "house connection",
+        "main fuse"
+      ]
+    },
+    {
+      "category": "meter_cabinet",
+      "titles": [
+        "meter cabinet"
+      ]
+    },
+    {
+      "category": "roof_tile",
+      "titles": [
+        "roof tile"
+      ]
+    },
+    {
+      "category": "roof",
+      "titles": [
+        "roof surface",
+        "photos of the roof",
+        "roof"
+      ]
+    },
+    {
+      "category": "scaffolding",
+      "titles": [
+        "scaffolding"
+      ]
+    },
+    {
+      "category": "solar_thermal",
+      "titles": [
+        "solar thermal"
+      ]
+    },
+    {
+      "category": "heating_system",
+      "titles": [
+        "heating system",
+        "boiler"
+      ]
+    },
+    {
+      "category": "heat_pump_indoor",
+      "titles": [
+        "indoor unit",
+        "wall penetration"
+      ]
+    },
+    {
+      "category": "heat_pump_location",
+      "titles": [
+        "heat pump location",
+        "location, showing",
+        "outdoor"
+      ]
+    },
+    {
+      "category": "existing_systems",
+      "titles": [
+        "existing system",
+        "wallbox",
+        "inverter"
+      ]
+    },
+    {
+      "category": "access",
+      "titles": [
+        "access",
+        "stairs",
+        "door"
+      ]
+    }
+  ]
+}

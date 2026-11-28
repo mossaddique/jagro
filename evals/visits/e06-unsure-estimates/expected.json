@@ -1,0 +1,35 @@
+{
+  "about": "The distance to the neighbour is a rough estimate from one photo and the owner is guessing about the cabinet. Both must go to a person with the proposed value kept.",
+  "items": {
+    "interests": {
+      "value": [
+        "PV",
+        "Heat pump"
+      ],
+      "status": "filled"
+    },
+    "hp_neighbour_distance": {
+      "value": "10-20 m",
+      "status": "needs human"
+    },
+    "meter_cabinet_replacement": {
+      "value": "No",
+      "status": "needs human"
+    },
+    "hot_water": {
+      "value": [
+        "Hot water storage tank"
+      ],
+      "status": "filled"
+    },
+    "hp_location_photos": {
+      "value": [
+        "garden.jpg"
+      ],
+      "status": "filled"
+    }
+  },
+  "flags": [
+    "house connection"
+  ]
+}

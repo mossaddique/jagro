@@ -1,0 +1,37 @@
+/* Jagro design tokens. Every colour used anywhere must come from this block. */
+:root {
+  --ink: #14201c;          /* text. 16.8:1 on --paper */
+  --muted: #48574f;        /* secondary text. 7.6:1 on --paper */
+  --paper: #ffffff;
+  --surface: #eef3f1;      /* quiet panels */
+  --line: #c9d3cf;         /* decorative dividers */
+  --line-strong: #6f8079;  /* control borders */
+  --brand: #0b5d4b;        /* actions and links. 7.8:1 on --paper */
+  --brand-tint: #e3f1ec;
+  --on-brand: #ffffff;
+  --signal: #9a4a06;       /* mild alert text. 6.3:1 on --paper */
+  --signal-tint: #fdf1e3;
+  --danger: #a3231c;       /* severe alert text. 7.5:1 on --paper */
+  --danger-tint: #fbeceb;
+
+  /* Chart marks. Brighter than the text colours so a bar reads as data. Checked for colour-blind separation and 3:1 on --paper. Never used for text. */
+  --mark-filled: #1f9d7a;
+  --mark-person: #c7780f;
+  --mark-conflict: #2f73c9;
+  --mark-missing: #d6453d;
+  --mark-count: #47617a;   /* single-series bars */
+
+  --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Noto Sans", sans-serif;
+  --size-display: clamp(2.25rem, 6vw, 4.5rem);
+  --size-h2: clamp(1.5rem, 3vw, 2.25rem);
+  --size-body: 1.0625rem;
+  --size-small: 0.9375rem;
+  --leading-tight: 1.05;
+  --leading-body: 1.55;
+
+  --space-1: 0.5rem; --space-2: 1rem; --space-3: 1.5rem; --space-4: 2.5rem; --space-5: 4.5rem;
+  --radius-control: 10px;  /* buttons, inputs */
+  --radius-panel: 16px;    /* panels, tables */
+  --shadow-raised: 0 6px 18px rgba(20, 32, 28, 0.10);
+  --measure: 62ch;
+}

@@ -1,0 +1,14 @@
+{
+  "category": "roof",
+  "observations": [
+    {
+      "fact": "roof_covering",
+      "value": "clay pantiles",
+      "confidence": 0.88
+    }
+  ],
+  "quality": {
+    "blur": false,
+    "usable": true
+  }
+}

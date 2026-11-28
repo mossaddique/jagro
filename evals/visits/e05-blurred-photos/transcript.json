@@ -1,0 +1,35 @@
+{
+  "meetingName": "e05-blurred-photos",
+  "segments": [
+    {
+      "timeSeconds": 4.0,
+      "speaker": "Speaker 1",
+      "text": "What is on the roof?"
+    },
+    {
+      "timeSeconds": 11.5,
+      "speaker": "Speaker 2",
+      "text": "Those grey corrugated Eternit sheets from the seventies."
+    },
+    {
+      "timeSeconds": 19.0,
+      "speaker": "Speaker 1",
+      "text": "And what are you after?"
+    },
+    {
+      "timeSeconds": 26.5,
+      "speaker": "Speaker 2",
+      "text": "Solar and a wallbox for the new car."
+    },
+    {
+      "timeSeconds": 34.0,
+      "speaker": "Speaker 1",
+      "text": "Do you own the place?"
+    },
+    {
+      "timeSeconds": 41.5,
+      "speaker": "Speaker 2",
+      "text": "I own it but my daughter lives here, I am the landlord."
+    }
+  ]
+}

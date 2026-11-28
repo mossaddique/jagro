@@ -1,0 +1,14 @@
+{
+  "visits": 6,
+  "items": 40,
+  "correct_value": 40,
+  "correct_status": 40,
+  "conflicts_planted": 1,
+  "conflicts_found": 1,
+  "flags_expected": 12,
+  "flags_found": 12,
+  "flags_extra": 0,
+  "filled_without_evidence": 0,
+  "model_calls": 0,
+  "failures": []
+}

@@ -1,0 +1,14 @@
+{
+  "category": "heat_pump_location",
+  "observations": [
+    {
+      "fact": "distance_to_neighbour_m",
+      "value": 12,
+      "confidence": 0.5
+    }
+  ],
+  "quality": {
+    "blur": false,
+    "usable": true
+  }
+}

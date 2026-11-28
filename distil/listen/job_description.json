@@ -1,0 +1,66 @@
+{
+  "task_description": "You read one exchange from a recorded home visit by a solar, battery and heat pump installer in Germany. The user message has two lines: 'question:' with the line spoken just before (it may be empty) and 'answer:' with the line to analyse. Extract only what the answer line states, using the question line only to understand it. Call report_fact once for each fact, or no_fact when there is none. Answer with tool calls only, never text. Rules: 1) The quote must be copied exactly from the answer line and must be the words that state the fact. 2) A bare yes or no takes its meaning from the question: 'question: Is it a listed building?' 'answer: No.' is listed_building no with quote 'No'. 3) Wanting solar, a battery, a heat pump or a wallbox is one interest call each. A system that is already installed is existing_system, not interest. 4) ownership: owner_occupier when they own it and live there, owner_only when they own it and someone else lives there, tenant when they rent. 5) timing: asap for now or as soon as possible; otherwise the nearest of 2-3 months, 4-6 months, 6-12 months. Vague wishes with no time are not timing. 6) hot_water: tank for a storage tank or cylinder, instantaneous for flow heaters or a combi boiler without a tank. 7) hedged is true when the speaker signals doubt. 8) Things a planner should know that fit no other key (age of the boiler, planned extension, shading tree, asbestos mentioned, roof renovated in a given year) are a note. 9) Small talk, greetings, weather, pets, drinks, prices of unrelated things, and lines that only ask a question are no_fact. Never invent a fact that the answer line does not state.",
+  "synthetic_data_generation_instructions": "Each example is one conversation with exactly one user turn and one assistant turn. The user turn has exactly two lines: 'question: <what the consultant or homeowner said just before, or empty>' and 'answer: <the line to analyse>'. Lines are natural spoken language from German homeowners and installer consultants, as an automatic transcript would show them: fillers, false starts, run-on sentences, occasional mis-heard words, sometimes a mix of several topics in one line. Homeowners do not use the key names. Vary house age, region, family situation and mood. The assistant turn is only the tool calls the rules in the task description require, with quotes copied exactly from the answer line.",
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "report_fact",
+        "description": "Report one fact about the home or the customer's wishes that the answer line states.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string",
+              "enum": [
+                "interest",
+                "ownership",
+                "listed_building",
+                "timing",
+                "roof_covering",
+                "meter_cabinet_state",
+                "hot_water",
+                "existing_system",
+                "scaffolding_possible",
+                "heating_type",
+                "distance_to_neighbour_m",
+                "note"
+              ],
+              "description": "Which fact this is."
+            },
+            "value": {
+              "type": "string",
+              "description": "interest: pv, battery, heat pump or wallbox (one call each). ownership: owner_occupier, owner_only or tenant. listed_building and scaffolding_possible: yes or no. timing: asap, 2-3 months, 4-6 months or 6-12 months. hot_water: tank or instantaneous. distance_to_neighbour_m: the number only. roof_covering, meter_cabinet_state, existing_system, heating_type: the speaker's own words, short. note: one sentence a planner should know."
+            },
+            "quote": {
+              "type": "string",
+              "description": "Words copied exactly from the answer line that state this fact. Never from the question line."
+            },
+            "hedged": {
+              "type": "boolean",
+              "description": "true when the speaker is guessing or unsure (I think, probably, as far as I know, maybe)."
+            }
+          },
+          "required": [
+            "key",
+            "value",
+            "quote",
+            "hedged"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "no_fact",
+        "description": "The answer line states nothing about the home or the project: greetings, small talk, weather, pets, coffee, or a question.",
+        "parameters": {
+          "type": "object",
+          "properties": {},
+          "required": []
+        }
+      }
+    }
+  ]
+}

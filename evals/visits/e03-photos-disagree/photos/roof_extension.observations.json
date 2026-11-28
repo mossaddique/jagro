@@ -1,0 +1,14 @@
+{
+  "category": "roof",
+  "observations": [
+    {
+      "fact": "roof_covering",
+      "value": "bitumen sheets",
+      "confidence": 0.82
+    }
+  ],
+  "quality": {
+    "blur": false,
+    "usable": true
+  }
+}

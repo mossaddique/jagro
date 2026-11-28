@@ -1,0 +1,35 @@
+{
+  "meetingName": "e06-unsure-estimates",
+  "segments": [
+    {
+      "timeSeconds": 4.0,
+      "speaker": "Speaker 1",
+      "text": "What would you like?"
+    },
+    {
+      "timeSeconds": 11.5,
+      "speaker": "Speaker 2",
+      "text": "A heat pump and solar."
+    },
+    {
+      "timeSeconds": 19.0,
+      "speaker": "Speaker 1",
+      "text": "Is the meter cabinet recent?"
+    },
+    {
+      "timeSeconds": 26.5,
+      "speaker": "Speaker 2",
+      "text": "I think it was replaced at some point, probably, I am not sure."
+    },
+    {
+      "timeSeconds": 34.0,
+      "speaker": "Speaker 1",
+      "text": "How do you heat water?"
+    },
+    {
+      "timeSeconds": 41.5,
+      "speaker": "Speaker 2",
+      "text": "With a storage tank next to the boiler."
+    }
+  ]
+}

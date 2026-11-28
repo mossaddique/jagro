@@ -1,0 +1,145 @@
+{
+  "rules": [
+    {
+      "id": "asbestos-roof",
+      "level": "high",
+      "topic": "asbestos",
+      "when": {
+        "fact": "roof_covering",
+        "contains": [
+          "fibre cement",
+          "fiber cement",
+          "eternit",
+          "asbestos"
+        ]
+      },
+      "text": "The roof looks like corrugated fibre cement, which may contain asbestos. Have it assessed before any roof work is planned.",
+      "source": "Reonic track brief, domain tips"
+    },
+    {
+      "id": "old-meter-cabinet",
+      "level": "high",
+      "topic": "meter cabinet",
+      "when": {
+        "fact": "meter_cabinet_outdated",
+        "equals": true,
+        "from": "photo"
+      },
+      "text": "The meter cabinet looks outdated. It may have to be replaced before solar or a heat pump can be connected.",
+      "source": "Reonic track brief, domain tips"
+    },
+    {
+      "id": "listed-building",
+      "level": "medium",
+      "topic": "listed building",
+      "when": {
+        "fact": "listed_building",
+        "equals": true
+      },
+      "text": "The building is listed. Roof and facade work usually needs a permit from the heritage authority before planning goes further.",
+      "source": "General practice in Germany. Owner to confirm the wording."
+    },
+    {
+      "id": "not-the-owner",
+      "level": "medium",
+      "topic": "ownership",
+      "when": {
+        "fact": "ownership",
+        "contains": [
+          "tenant",
+          "not_owner"
+        ]
+      },
+      "text": "The customer is not the owner. The owner's written consent is needed before an offer.",
+      "source": "General practice. Owner to confirm the wording."
+    },
+    {
+      "id": "main-fuse-unknown",
+      "level": "medium",
+      "topic": "house connection and main fuse",
+      "when": {
+        "no_usable_photo": "house_connection"
+      },
+      "text": "No usable photo of the house connection box and main fuse. The fuse rating is needed for a heat pump or wallbox.",
+      "source": "Reonic track brief, domain tips"
+    },
+    {
+      "id": "new-tank-needed",
+      "level": "medium",
+      "topic": "hot water tank",
+      "when": {
+        "all": [
+          {
+            "fact": "interests",
+            "contains": [
+              "heat pump"
+            ]
+          },
+          {
+            "fact": "hot_water",
+            "includes_none_of": [
+              "tank",
+              "cylinder",
+              "storage"
+            ]
+          }
+        ]
+      },
+      "text": "There is no hot water tank. A heat pump usually needs a new tank.",
+      "source": "Reonic track brief, domain tips"
+    },
+    {
+      "id": "neighbour-distance",
+      "level": "medium",
+      "topic": "neighbour distance and noise",
+      "when": {
+        "fact": "distance_to_neighbour_m",
+        "below": 5
+      },
+      "text": "The outdoor unit would be less than 5 m from a neighbour. Check noise limits for this location.",
+      "source": "Reonic track brief, domain tips"
+    },
+    {
+      "id": "statement-contradicted",
+      "level": "medium",
+      "topic": "conflict",
+      "when": {
+        "each_conflict": true
+      },
+      "text": "What the owner said and what the photos show disagree on \"{title}\". See the item for both sources.",
+      "source": "pipeline"
+    },
+    {
+      "id": "roof-obstacles",
+      "level": "low",
+      "topic": "roof obstacles",
+      "when": {
+        "fact": "roof_obstacle",
+        "exists": true
+      },
+      "text": "Obstacles on the roof reduce usable area and add shade: {values}.",
+      "source": "Reonic track brief, domain tips"
+    },
+    {
+      "id": "existing-systems",
+      "level": "low",
+      "topic": "existing systems",
+      "when": {
+        "fact": "existing_system",
+        "exists": true
+      },
+      "text": "An existing system is present and changes the plan: {values}.",
+      "source": "Reonic track brief, domain tips"
+    },
+    {
+      "id": "photo-quality",
+      "level": "low",
+      "topic": "photo quality",
+      "when": {
+        "unusable_photo": true
+      },
+      "text": "These photos are blurred or unusable and were not used as evidence: {files}.",
+      "source": "pipeline"
+    }
+  ]
+}

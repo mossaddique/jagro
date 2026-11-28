@@ -1,0 +1,37 @@
+{
+  "about": "Every photo is unusable. The owner names the roof material. The roof answer rests on the statement alone and the photo slots are not filled with blurred files.",
+  "items": {
+    "roof_tile_type": {
+      "value": "Other",
+      "status": "filled"
+    },
+    "interests": {
+      "value": [
+        "PV",
+        "Wallbox"
+      ],
+      "status": "filled"
+    },
+    "ownership": {
+      "value": "Owner only",
+      "status": "filled"
+    },
+    "roof_photos": {
+      "value": [],
+      "status": "missing"
+    },
+    "meter_cabinet_photos": {
+      "value": [],
+      "status": "missing"
+    },
+    "meter_cabinet_replacement": {
+      "value": null,
+      "status": "missing"
+    }
+  },
+  "flags": [
+    "asbestos",
+    "blurred",
+    "house connection"
+  ]
+}

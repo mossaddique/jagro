@@ -1,0 +1,74 @@
+{
+  "facts": [
+    {
+      "key": "interests",
+      "value": [
+        "pv",
+        "battery",
+        "heat pump"
+      ],
+      "segment": 3,
+      "quote": "all three if it makes sense",
+      "confidence": 0.85
+    },
+    {
+      "key": "note",
+      "value": "The gas boiler is twenty years old.",
+      "segment": 3,
+      "quote": "The gas boiler is twenty years old",
+      "confidence": 0.9
+    },
+    {
+      "key": "ownership",
+      "value": "owner_occupier",
+      "segment": 5,
+      "quote": "own it outright, and we live here all year",
+      "confidence": 0.9
+    },
+    {
+      "key": "listed_building",
+      "value": false,
+      "segment": 7,
+      "quote": "No, nothing like that",
+      "confidence": 0.9
+    },
+    {
+      "key": "roof_covering",
+      "value": "clay tiles",
+      "segment": 9,
+      "quote": "Clay tiles, the normal ones",
+      "confidence": 0.6,
+      "hedged": true
+    },
+    {
+      "key": "meter_cabinet_state",
+      "value": "modern",
+      "segment": 11,
+      "quote": "it is a modern one",
+      "confidence": 0.7
+    },
+    {
+      "key": "hot_water",
+      "value": [
+        "instantaneous"
+      ],
+      "segment": 14,
+      "quote": "There is no tank",
+      "confidence": 0.9
+    },
+    {
+      "key": "timing",
+      "value": "asap",
+      "segment": 18,
+      "quote": "As soon as possible",
+      "confidence": 0.9
+    },
+    {
+      "key": "existing_system",
+      "value": "wallbox",
+      "segment": 20,
+      "quote": "wallbox in the garage",
+      "confidence": 0.9
+    }
+  ]
+}

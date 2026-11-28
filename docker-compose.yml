@@ -1,0 +1,10 @@
+services:
+  jagro:
+    build: .
+    ports:
+      - "127.0.0.1:4173:4173"
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - ./data:/app/data

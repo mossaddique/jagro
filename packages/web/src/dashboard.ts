@@ -1,0 +1,171 @@
+/**
+ * The overview: what an installer's team needs to see across visits. `summarize` is plain
+ * arithmetic over the saved results, so every number on the page can be traced to a visit.
+ * Nothing here calls a model.
+ */
+import type { Filled, FilledItem } from "../../pipeline/src/types.ts";
+
+export type VisitRecord = { id: string; filled: Filled | null };
+export type VisitState = "High flag" | "Needs review" | "Ready to plan" | "Not filled";
+export type VisitRow = { id: string; name: string; state: VisitState; high: number; open: number; counts: Record<"filled" | "person" | "conflict" | "missing", number>; calls: number };
+export type Summary = {
+  rows: VisitRow[]; filledVisits: number; ready: number; highFlag: number; waiting: number; totalItems: number;
+  flags: { topic: string; visits: number; level: string }[];
+  open: { title: string; open: number; asked: number }[];
+  sources: { label: string; count: number }[];
+  calls: number; cacheReads: number;
+};
+
+const esc = (s: unknown) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+// A signature is always a person's job and an empty notes field is not a gap, so neither counts as open.
+const isOpen = (i: FilledItem) => i.status !== "filled" && i.type !== "Signature" && !(i.type === "Freetext" && i.status === "missing");
+const ORDER: VisitState[] = ["High flag", "Needs review", "Ready to plan", "Not filled"];
+
+/** Turns saved results into the figures the overview shows. */
+export function summarize(visits: VisitRecord[]): Summary {
+  const rows: VisitRow[] = [];
+  const flagVisits = new Map<string, { visits: Set<string>; level: string }>();
+  const openBy = new Map<string, { open: number; asked: number }>();
+  const src = { "A photo": 0, "The conversation": 0, "Both": 0, "A person's correction": 0 };
+  let waiting = 0, totalItems = 0, calls = 0, cacheReads = 0;
+  for (const v of visits) {
+    if (!v.filled) { rows.push({ id: v.id, name: v.id, state: "Not filled", high: 0, open: 0, counts: { filled: 0, person: 0, conflict: 0, missing: 0 }, calls: 0 }); continue; }
+    const items = v.filled.order.map((k) => v.filled!.items[k]).filter((i) => i.type !== "Signature");
+    const counts = { filled: 0, person: 0, conflict: 0, missing: 0 };
+    for (const i of items) {
+      counts[i.status === "filled" ? "filled" : i.status === "conflict" ? "conflict" : i.status === "missing" ? "missing" : "person"] += 1;
+      const o = openBy.get(i.title) ?? { open: 0, asked: 0 };
+      o.asked += 1;
+      if (isOpen(i)) o.open += 1;
+      openBy.set(i.title, o);
+      if (i.status !== "filled") continue;
+      const kinds = new Set(i.evidence.map((e) => e.type));
+      if (kinds.has("human")) src["A person's correction"] += 1;
+      else if (kinds.has("photo") && kinds.has("transcript")) src.Both += 1;
+      else if (kinds.has("photo")) src["A photo"] += 1;
+      else if (kinds.has("transcript")) src["The conversation"] += 1;
+    }
+    const high = v.filled.flags.filter((f) => f.level === "high").length;
+    const open = items.filter(isOpen).length;
+    for (const f of v.filled.flags) {
+      const e = flagVisits.get(f.topic) ?? { visits: new Set<string>(), level: f.level };
+      e.visits.add(v.id);
+      if (f.level === "high" || (f.level === "medium" && e.level === "low")) e.level = f.level;
+      flagVisits.set(f.topic, e);
+    }
+    waiting += open; totalItems += items.length; calls += v.filled.usage.model_calls; cacheReads += v.filled.usage.cache_hits;
+    rows.push({ id: v.id, name: v.filled.checklist, state: high ? "High flag" : open ? "Needs review" : "Ready to plan", high, open, counts, calls: v.filled.usage.model_calls });
+  }
+  rows.sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state) || b.high - a.high || b.open - a.open || a.id.localeCompare(b.id));
+  const filledRows = rows.filter((r) => r.state !== "Not filled");
+  return {
+    rows, filledVisits: filledRows.length, ready: filledRows.filter((r) => r.state === "Ready to plan").length, highFlag: filledRows.filter((r) => r.state === "High flag").length, waiting, totalItems,
+    flags: [...flagVisits].map(([topic, e]) => ({ topic, visits: e.visits.size, level: e.level })).sort((a, b) => b.visits - a.visits || a.topic.localeCompare(b.topic)),
+    open: [...openBy].map(([title, o]) => ({ title, ...o })).filter((o) => o.open > 0).sort((a, b) => b.open - a.open || a.title.localeCompare(b.title)).slice(0, 8),
+    sources: Object.entries(src).map(([label, count]) => ({ label, count })),
+    calls, cacheReads,
+  };
+}
+
+const STATE_CLASS: Record<VisitState, string> = { "High flag": "severe", "Needs review": "mild", "Ready to plan": "ok", "Not filled": "" };
+const SEGMENTS = [["filled", "m-filled", "filled"], ["person", "m-person", "need a person"], ["conflict", "m-conflict", "in conflict"], ["missing", "m-missing", "missing"]] as const;
+const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+function stack(r: VisitRow): string {
+  const total = SEGMENTS.reduce((n, [k]) => n + r.counts[k], 0);
+  if (!total) return `<span class="muted">No result yet</span>`;
+  const text = SEGMENTS.filter(([k]) => r.counts[k]).map(([k, , word]) => `${r.counts[k]} ${word}`).join(", ");
+  return `<div class="stack" role="img" aria-label="${esc(text)}">${SEGMENTS.filter(([k]) => r.counts[k]).map(([k, cls, word]) => `<span class="${cls}" style="flex:${r.counts[k]}" data-tip="${r.counts[k]} of ${total} ${word}"></span>`).join("")}</div>`;
+}
+
+function barList(rows: { label: string; value: number; note: string }[], max: number): string {
+  return `<div class="bars">${rows.map((r) => `<span>${esc(r.label)}</span><span class="track"><span class="bar" style="width:${Math.round((r.value / max) * 100)}%"${r.value ? "" : " hidden"} data-tip="${esc(`${r.label}: ${r.note}`)}"></span></span><span class="v">${esc(r.note)}</span>`).join("")}</div>`;
+}
+
+const TIP = `<div id="tip" hidden></div><script>
+const tip = document.getElementById("tip");
+document.addEventListener("pointermove", (e) => {
+  const t = e.target.closest ? e.target.closest("[data-tip]") : null;
+  if (!t) { tip.hidden = true; return; }
+  tip.textContent = t.dataset.tip; tip.hidden = false;
+  tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 8) + "px"; tip.style.top = (e.clientY + 14) + "px";
+});
+</script>`;
+
+/** The overview page body. */
+export function dashboardHtml(s: Summary, mode: string): string {
+  if (s.rows.length === 0) {
+    return `<h1>Overview</h1><p>No visits yet. Start one, or load the made-up visits to see how the overview reads.</p>
+<div class="row"><a class="button" href="/visits">Start a visit</a><form method="post" action="/examples"><button type="submit">Load the seven made-up visits</button></form></div>`;
+  }
+  const tiles = [
+    [s.filledVisits, "Visits filled", `${s.rows.length - s.filledVisits} not filled yet`],
+    [s.ready, "Ready to plan", "Every answer filled, no high flag"],
+    [s.highFlag, "With a high flag", "Look at these before an offer goes out"],
+    [s.waiting, "Open answers", `Out of ${s.totalItems} across all visits`],
+  ].map(([n, l, d]) => `<div class="tile"><div class="n">${n}</div><div class="l">${l}</div><p class="d">${d}</p></div>`).join("");
+  const queue = s.rows.map((r) => `<tr><th scope="row"><a href="/visits/${esc(r.id)}">${esc(r.name)}</a></th><td>${r.state === "Not filled" ? `<span class="muted">Not filled</span>` : `<span class="state ${STATE_CLASS[r.state]}">${r.state}</span>`}</td><td>${r.high}</td><td>${r.open}</td><td>${stack(r)}</td></tr>`).join("");
+  const maxFlag = Math.max(1, ...s.flags.map((f) => f.visits));
+  const maxOpen = Math.max(1, ...s.open.map((o) => o.open));
+  const maxSrc = Math.max(1, ...s.sources.map((x) => x.count));
+  const answered = s.sources.reduce((n, x) => n + x.count, 0);
+  return `<h1>Overview</h1><p class="muted">${esc(mode)} Every figure is counted from the visits in this workspace.</p>
+<div class="tiles">${tiles}</div>
+<h2>Work queue</h2><p class="muted">Most serious first. A visit is ready to plan when nothing is open and no high flag is set.</p>
+<ul class="legend">${SEGMENTS.map(([, cls, word]) => `<li><i class="${cls}"></i>${sentence(word)}</li>`).join("")}</ul>
+<div class="scroll"><table><thead><tr><th scope="col">Visit</th><th scope="col">State</th><th scope="col">High flags</th><th scope="col">Open answers</th><th scope="col">Answers by status</th></tr></thead><tbody>${queue}</tbody></table></div>
+<div class="cols">
+<section><h2>What gets flagged</h2><p class="muted">Visits in which each risk was flagged. Price these into offers before the second visit finds them.</p>
+${s.flags.length ? barList(s.flags.map((f) => ({ label: sentence(f.topic), value: f.visits, note: `${f.visits} of ${s.filledVisits}` })), maxFlag) : `<p class="muted">No flags yet.</p>`}</section>
+<section><h2>What is left open most</h2><p class="muted">Questions and photos that most often come back unanswered. Brief the field team on the top three.</p>
+${s.open.length ? barList(s.open.map((o) => ({ label: o.title, value: o.open, note: `${o.open} of ${o.asked}` })), maxOpen) : `<p class="muted">Nothing is open.</p>`}</section>
+<section><h2>Where filled answers come from</h2><p class="muted">${answered} filled answers. Each one cites its source on the visit page.</p>
+${barList(s.sources.map((x) => ({ label: x.label, value: x.count, note: String(x.count) })), maxSrc)}</section>
+<section><h2>Running cost</h2><p class="muted">Model calls made by the last run of each visit. Opening, correcting and this page cost none.</p>
+<div class="tiles" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-top:var(--space-2)"><div class="tile"><div class="n">${s.calls}</div><div class="l">Model calls</div></div><div class="tile"><div class="n">${s.cacheReads}</div><div class="l">Results read from disk</div></div></div></section>
+</div>${TIP}`;
+}
+
+/** The consultant's list for one visit: what to capture before driving away. Empty when nothing is open. */
+export function beforeYouLeave(filled: Filled): string {
+  const todo: string[] = [];
+  for (const id of filled.order) {
+    const i = filled.items[id];
+    if (!isOpen(i)) continue;
+    const link = `<a href="#${encodeURIComponent(id)}">${esc(i.title)}</a>`;
+    if (i.type === "Image") todo.push(`<li><span class="state severe">Photo</span><span>Take ${link}${i.reason ? `. ${esc(i.reason)}` : ""}</span></li>`);
+    else if (i.status === "missing") todo.push(`<li><span class="state mild">Ask</span><span>${link}</span></li>`);
+    else todo.push(`<li><span class="state mild">Check</span><span>${link}${i.status === "conflict" ? ": the sources disagree" : ": the reading is unsure"}</span></li>`);
+  }
+  if (!todo.length) return `<h2>Before you leave the site</h2><p class="muted">Nothing is open. This visit is complete.</p>`;
+  return `<h2>Before you leave the site</h2><p class="muted">${todo.length} things to capture while you are still here. Each one links to its answer below.</p><ul class="todo panel">${todo.join("")}</ul>`;
+}
+
+/** The living design system page. It is rendered with the same tokens and component styles as the product. */
+export function designHtml(tokens: string): string {
+  const colours = [...tokens.matchAll(/--([a-z-]+):\s*(#[0-9a-f]{6});(?:[ \t]*\/\*[ \t]*(.*?)[ \t]*\*\/)?/gi)].map((m) => `<div class="swatch"><i style="background:var(--${m[1]})"></i><div><code>--${m[1]}</code><br>${m[2]}${m[3] ? `<br><span class="muted">${esc(m[3])}</span>` : ""}</div></div>`).join("");
+  const spec = (name: string, rule: string, demo: string) => `<div class="spec"><p><strong>${name}</strong><br>${rule}</p><div>${demo}</div></div>`;
+  const row: VisitRow = { id: "x", name: "x", state: "Needs review", high: 0, open: 4, counts: { filled: 10, person: 2, conflict: 2, missing: 2 }, calls: 0 };
+  return `<h1>Design system</h1><p>This page is drawn with the product's own tokens and component styles (<code>design/tokens.css</code>, <code>design/components.css</code>). If it looks wrong here, it is wrong in the product. The rules are in <code>design/DESIGN.md</code>.</p>
+<h2>Colour</h2><p class="muted">Light theme only. Every colour is a token. Text pairs are at least 4.5:1; chart marks at least 3:1.</p><div class="swatches">${colours}</div>
+<h2>Type</h2>
+${spec("Page title", "h1. One per page. Weight 800, tight leading.", `<h1 style="margin:0">Site visit, 14 Birch Lane</h1>`)}
+${spec("Section heading", "h2. Sentence case, no label above it.", `<h2 style="margin:0">Needs your attention</h2>`)}
+${spec("Body", "Under 75 characters a line.", `<p>The roof looks like corrugated fibre cement, which may contain asbestos.</p><p class="muted">Secondary text uses the muted ink.</p>`)}
+${spec("Figures", "Tabular figures for counts, times and sizes.", `<span class="tile" style="display:inline-block"><span class="n">12</span></span>`)}
+<h2>Components</h2>
+${spec("Buttons", "One primary action per page, named by its result. 44px tall at least.", `<div class="row"><button class="primary" type="button">Fill checklist</button><button type="button">Save answer</button><button type="button" disabled>Fill checklist</button></div><p class="reason">A disabled button sits next to a sentence saying why.</p>`)}
+${spec("Status", "Always a word. The tint supports the word; colour is never the only signal.", `<div class="row"><span class="state ok">Filled</span><span class="state mild">Needs a person</span><span class="state mild">Conflict</span><span class="state severe">Missing</span></div>`)}
+${spec("Flag level", "High, Medium, Low, with the reason and the evidence beside it.", `<ul class="flags"><li><span class="state severe">High</span><div><p>The meter cabinet looks outdated.</p><ul><li class="ev"><span>Photo meter_01.jpg</span></li></ul><p class="reason">Rule source: Reonic track brief, domain tips</p></div></li></ul>`)}
+${spec("Evidence", "Beside the answer, in the same row: the photo or the exact words.", `<ul><li class="ev"><span>Said at 1:04: "Clay tiles, the normal ones"</span></li><li class="ev"><span>Set by a person</span></li></ul>`)}
+${spec("Form fields", "Label above, 16px text, 44px tall.", `<div class="field"><label for="ds-name">Visit name</label><input type="text" id="ds-name" value="Birch Lane 14"></div><form class="fix" onsubmit="return false"><select aria-label="Example answer"><option>Pantile</option><option>Other</option></select><button type="button">Save answer</button></form>`)}
+${spec("Notice", "What happened, that nothing was lost, what to do.", `<p class="notice">That file is larger than 15 MB. Nothing was saved.</p>`)}
+${spec("Panel", "A quiet surface for one group of controls. Never nested.", `<div class="panel" style="margin:0"><p style="margin:0">Add photos, add the transcript, fill the checklist.</p></div>`)}
+${spec("To-do list", "The consultant's list before leaving the site.", `<ul class="todo panel" style="margin:0"><li><span class="state severe">Photo</span><span>Take House connection box and main fuse</span></li><li><span class="state mild">Ask</span><span>Can scaffolding be put up?</span></li></ul>`)}
+<h2>Data display</h2>
+${spec("Stat tile", "A count with a plain label and what it is out of. No trend arrows, no invented comparisons.", `<div class="tile" style="max-width:16rem"><div class="n">3</div><div class="l">Ready to plan</div><p class="d">Every answer filled, no high flag</p></div>`)}
+${spec("Status bar", "One bar per visit. 2px gaps, fixed order, a legend above, the counts in the table beside it and on hover.", `<ul class="legend">${SEGMENTS.map(([, cls, word]) => `<li><i class="${cls}"></i>${sentence(word)}</li>`).join("")}</ul><div style="max-width:20rem">${stack(row)}</div>`)}
+${spec("Bar list", "One series, one colour, the value written at the end of every row. For counts by category.", barList([{ label: "Asbestos", value: 3, note: "3 of 7" }, { label: "Meter cabinet", value: 2, note: "2 of 7" }], 3))}
+${spec("Table", "For anything compared across rows. Scrolls sideways inside its own box on a phone.", `<div class="scroll"><table><thead><tr><th scope="col">Item</th><th scope="col">Answer</th><th scope="col">Status</th></tr></thead><tbody><tr><th scope="row">Tile type</th><td>Other</td><td><span class="state mild">Conflict</span></td></tr></tbody></table></div>`)}
+${TIP}`;
+}

@@ -1,0 +1,47 @@
+{
+  "facts": [
+    {
+      "key": "interests",
+      "value": [
+        "pv",
+        "battery"
+      ],
+      "segment": 1,
+      "quote": "solar on the roof and a battery",
+      "confidence": 0.9,
+      "hedged": false
+    },
+    {
+      "key": "ownership",
+      "value": "owner_occupier",
+      "segment": 3,
+      "quote": "it is ours and we live here",
+      "confidence": 0.9,
+      "hedged": false
+    },
+    {
+      "key": "listed_building",
+      "value": false,
+      "segment": 5,
+      "quote": "No, it was built in 2015",
+      "confidence": 0.9,
+      "hedged": false
+    },
+    {
+      "key": "scaffolding_possible",
+      "value": true,
+      "segment": 7,
+      "quote": "space on all sides for scaffolding",
+      "confidence": 0.9,
+      "hedged": false
+    },
+    {
+      "key": "timing",
+      "value": "2-3 months",
+      "segment": 9,
+      "quote": "In two or three months",
+      "confidence": 0.9,
+      "hedged": false
+    }
+  ]
+}

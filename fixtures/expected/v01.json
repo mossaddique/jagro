@@ -1,0 +1,187 @@
+{
+  "visit": "fixtures/visits/v01",
+  "items": {
+    "interests": {
+      "status": [
+        "filled"
+      ],
+      "value_includes": [
+        "pv",
+        "battery",
+        "heat pump"
+      ],
+      "evidence_types": [
+        "transcript"
+      ]
+    },
+    "ownership": {
+      "status": [
+        "filled"
+      ],
+      "value": "owner and primary residence",
+      "evidence_types": [
+        "transcript"
+      ]
+    },
+    "listed_building": {
+      "status": [
+        "filled"
+      ],
+      "value": "no",
+      "evidence_types": [
+        "transcript"
+      ]
+    },
+    "timing": {
+      "status": [
+        "filled"
+      ],
+      "value": "as soon as possible",
+      "evidence_types": [
+        "transcript"
+      ]
+    },
+    "roof_tile_type": {
+      "status": [
+        "conflict"
+      ],
+      "value": "other",
+      "evidence_types": [
+        "photo",
+        "transcript"
+      ]
+    },
+    "roof_photos": {
+      "status": [
+        "filled"
+      ],
+      "value_includes": [
+        "roof_01.jpg",
+        "roof_02.jpg"
+      ],
+      "value_excludes": [
+        "blurry_01.jpg",
+        "meter_01.jpg"
+      ]
+    },
+    "scaffolding": {
+      "status": [
+        "missing",
+        "needs human"
+      ]
+    },
+    "meter_cabinet_replacement": {
+      "status": [
+        "conflict"
+      ],
+      "value": "yes",
+      "evidence_types": [
+        "photo",
+        "transcript"
+      ]
+    },
+    "meter_cabinet_photos": {
+      "status": [
+        "filled"
+      ],
+      "value_includes": [
+        "meter_01.jpg"
+      ]
+    },
+    "house_connection_photos": {
+      "status": [
+        "missing"
+      ]
+    },
+    "existing_systems": {
+      "status": [
+        "filled"
+      ],
+      "value_includes": [
+        "wallbox"
+      ]
+    },
+    "hp_neighbour_distance": {
+      "status": [
+        "filled",
+        "needs human"
+      ],
+      "value": "< 5 m",
+      "evidence_types": [
+        "photo"
+      ]
+    },
+    "hp_location_photos": {
+      "status": [
+        "filled"
+      ],
+      "value_includes": [
+        "garden_01.jpg"
+      ]
+    },
+    "hot_water": {
+      "status": [
+        "filled"
+      ],
+      "value_includes": [
+        "instantaneous water heater"
+      ],
+      "value_excludes": [
+        "hot water storage tank"
+      ],
+      "evidence_types": [
+        "transcript"
+      ]
+    },
+    "signature": {
+      "status": [
+        "missing",
+        "needs human"
+      ],
+      "must_be_empty": true
+    }
+  },
+  "flags_must_mention": [
+    {
+      "level": "high",
+      "any_of": [
+        "asbestos"
+      ]
+    },
+    {
+      "level": "high",
+      "any_of": [
+        "meter cabinet",
+        "meter-cabinet"
+      ]
+    },
+    {
+      "any_of": [
+        "tank"
+      ]
+    },
+    {
+      "any_of": [
+        "neighbour",
+        "noise"
+      ]
+    },
+    {
+      "any_of": [
+        "house connection",
+        "main fuse"
+      ]
+    },
+    {
+      "any_of": [
+        "blur",
+        "unusable",
+        "quality"
+      ]
+    }
+  ],
+  "notes": "The homeowner says clay tiles and a modern cabinet. The photos show corrugated fibre cement and a wooden board with screw fuses. Both must be conflicts, with the photo-based value chosen and both sources cited. No photo shows the house connection box, so that slot is missing, not invented. The checklist and transcript follow the shapes of Reonic's checklist types and transcript files; the content is made up.",
+  "hidden_must_be_absent": [
+    "roof_heading"
+  ]
+}

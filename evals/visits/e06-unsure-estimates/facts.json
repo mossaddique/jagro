@@ -1,0 +1,33 @@
+{
+  "facts": [
+    {
+      "key": "interests",
+      "value": [
+        "heat pump",
+        "pv"
+      ],
+      "segment": 1,
+      "quote": "A heat pump and solar",
+      "confidence": 0.9,
+      "hedged": false
+    },
+    {
+      "key": "meter_cabinet_state",
+      "value": "replaced",
+      "segment": 3,
+      "quote": "I think it was replaced at some point",
+      "confidence": 0.5,
+      "hedged": true
+    },
+    {
+      "key": "hot_water",
+      "value": [
+        "tank"
+      ],
+      "segment": 5,
+      "quote": "storage tank next to the boiler",
+      "confidence": 0.9,
+      "hedged": false
+    }
+  ]
+}

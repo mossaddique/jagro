@@ -1,0 +1,16 @@
+{
+  "name": "jagro",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Site visit copilot: fills an installer's checklist from photos and the conversation, with evidence for every answer.",
+  "engines": { "node": ">=22.18" },
+  "bin": { "jagro": "packages/cli/src/index.ts" },
+  "scripts": {
+    "start": "node packages/web/src/server.ts",
+    "test": "node --test tests/*.test.ts",
+    "accept": "python3 scripts/accept.py",
+    "check": "bash scripts/check_copy.sh && node --test tests/*.test.ts",
+    "fill:fixture": "node packages/cli/src/index.ts fill --visit fixtures/visits/v01 --offline --out out/v01.filled.json && node packages/cli/src/index.ts report --in out/v01.filled.json --out out/v01.report.html"
+  }
+}

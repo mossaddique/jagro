@@ -1,0 +1,14 @@
+{
+  "facts": [
+    {
+      "key": "interests",
+      "value": [
+        "pv"
+      ],
+      "segment": 1,
+      "quote": "We want solar panels",
+      "confidence": 0.9,
+      "hedged": false
+    }
+  ]
+}

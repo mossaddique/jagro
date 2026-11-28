@@ -1,0 +1,14 @@
+{
+  "category": "roof",
+  "observations": [
+    {
+      "fact": "roof_covering",
+      "value": "tiles",
+      "confidence": 0.3
+    }
+  ],
+  "quality": {
+    "blur": true,
+    "usable": false
+  }
+}

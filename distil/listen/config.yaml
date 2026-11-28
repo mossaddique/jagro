@@ -1,0 +1,31 @@
+base:
+  llm_num_parallel_requests: 32
+  student_model_name: Qwen3.5-2B
+  task: chat-completion
+  teacher_model_name: zai.glm-5.3-low-thinking
+evaluation:
+  llm_as_a_judge_model_name: zai.glm-5.3-low-thinking
+synthgen:
+  max_tool_calls_per_turn: 4
+  mutators:
+  - name: kind
+    target_distribution: [0.14, 0.2, 0.16, 0.16, 0.12, 0.08, 0.08, 0.06]
+    values: ["a bare yes or no (or a short phrase like 'not that I know of') whose meaning comes from the question line", "one clear fact stated in a full sentence", "two or three different facts in one long run-on line", "pure small talk, a greeting, the weather, a pet, a drink, or a line that only asks a question", "a hedged statement where the speaker is guessing or unsure", "something a planner should know that fits no specific key, so it is a note", "a line that mentions a topic (roof, heating, meter) without stating any fact about this home", "a system that is already installed, mixed with something the customer wants"]
+  - name: topic
+    target_distribution: [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1]
+    values: ["the roof covering and its age", "the meter cabinet and fuses", "hot water and the current heating system", "who owns the home and who lives there", "whether the building is listed", "when the project should happen", "what the customer wants installed", "scaffolding and access around the house", "where a heat pump outdoor unit could go and how far the neighbours are", "nothing about the home at all"]
+  - name: language
+    target_distribution: [0.4, 0.3, 0.3]
+    values: ["in English", "in German", "in English with transcript errors, no punctuation and fillers"]
+  test_generation_target: 200
+  train_generation_target: 800
+  validation_instructions: 'Work out the correct calls yourself from the two lines and the rules before reading the answer. Reject the example if any of these holds: (1) a quote is not an exact copy of words in the answer line; (2) a fact is reported that the answer line does not state, or a stated fact is missing; (3) a value is outside the allowed values for its key; (4) hedged is wrong; (5) no_fact is combined with report_fact; (6) the user turn does not have exactly the two lines; (7) the assistant turn contains text; (8) the lines use the key names or sound written rather than spoken. Otherwise accept.'
+trace_processing:
+  teacher_model_name: zai.glm-5.3-low-thinking
+tuning:
+  gradient_accumulation_steps: 4
+  learning_rate: 0.0002
+  num_train_epochs: 3
+  per_device_train_batch_size: 4
+  rlvr_llm_as_a_judge_model_name: zai.glm-5.3-low-thinking
+  rlvr_reward_metric: llm-judge-reference-free

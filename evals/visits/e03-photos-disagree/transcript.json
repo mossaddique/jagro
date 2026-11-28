@@ -1,0 +1,15 @@
+{
+  "meetingName": "e03-photos-disagree",
+  "segments": [
+    {
+      "timeSeconds": 4.0,
+      "speaker": "Speaker 1",
+      "text": "Shall we start with the roof?"
+    },
+    {
+      "timeSeconds": 11.5,
+      "speaker": "Speaker 2",
+      "text": "Sure. We want solar panels."
+    }
+  ]
+}

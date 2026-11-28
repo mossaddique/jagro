@@ -1,0 +1,31 @@
+{
+  "facts": [
+    {
+      "key": "roof_covering",
+      "value": "corrugated Eternit sheets",
+      "segment": 1,
+      "quote": "grey corrugated Eternit sheets",
+      "confidence": 0.9,
+      "hedged": false
+    },
+    {
+      "key": "interests",
+      "value": [
+        "pv",
+        "wallbox"
+      ],
+      "segment": 3,
+      "quote": "Solar and a wallbox",
+      "confidence": 0.9,
+      "hedged": false
+    },
+    {
+      "key": "ownership",
+      "value": "owner_only",
+      "segment": 5,
+      "quote": "I am the landlord",
+      "confidence": 0.9,
+      "hedged": false
+    }
+  ]
+}

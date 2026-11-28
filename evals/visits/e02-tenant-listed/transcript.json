@@ -1,0 +1,55 @@
+{
+  "meetingName": "e02-tenant-listed",
+  "segments": [
+    {
+      "timeSeconds": 4.0,
+      "speaker": "Speaker 1",
+      "text": "Thanks for the tea."
+    },
+    {
+      "timeSeconds": 11.5,
+      "speaker": "Speaker 2",
+      "text": "We are only interested in a heat pump, the oil heating is ancient."
+    },
+    {
+      "timeSeconds": 19.0,
+      "speaker": "Speaker 1",
+      "text": "Are you the owner?"
+    },
+    {
+      "timeSeconds": 26.5,
+      "speaker": "Speaker 2",
+      "text": "No, we rent. The landlord lives in Munich."
+    },
+    {
+      "timeSeconds": 34.0,
+      "speaker": "Speaker 1",
+      "text": "Is the house listed?"
+    },
+    {
+      "timeSeconds": 41.5,
+      "speaker": "Speaker 2",
+      "text": "Yes, it is a listed building, the whole row is."
+    },
+    {
+      "timeSeconds": 49.0,
+      "speaker": "Speaker 1",
+      "text": "How is your hot water made?"
+    },
+    {
+      "timeSeconds": 56.5,
+      "speaker": "Speaker 2",
+      "text": "There is a big storage tank in the basement."
+    },
+    {
+      "timeSeconds": 64.0,
+      "speaker": "Speaker 1",
+      "text": "When should this happen?"
+    },
+    {
+      "timeSeconds": 71.5,
+      "speaker": "Speaker 2",
+      "text": "Some time in the next six to twelve months."
+    }
+  ]
+}

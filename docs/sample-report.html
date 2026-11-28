@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Site visit: Acceptance stand-in</title>
+<style>
+/* Jagro design tokens. Every colour used anywhere must come from this block. */
+:root {
+  --ink: #14201c;          /* text. 16.8:1 on --paper */
+  --muted: #48574f;        /* secondary text. 7.6:1 on --paper */
+  --paper: #ffffff;
+  --surface: #eef3f1;      /* quiet panels */
+  --line: #c9d3cf;         /* decorative dividers */
+  --line-strong: #6f8079;  /* control borders */
+  --brand: #0b5d4b;        /* actions and links. 7.8:1 on --paper */
+  --brand-tint: #e3f1ec;
+  --on-brand: #ffffff;
+  --signal: #9a4a06;       /* mild alert text. 6.3:1 on --paper */
+  --signal-tint: #fdf1e3;
+  --danger: #a3231c;       /* severe alert text. 7.5:1 on --paper */
+  --danger-tint: #fbeceb;
+
+  --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Noto Sans", sans-serif;
+  --size-display: clamp(2.25rem, 6vw, 4.5rem);
+  --size-h2: clamp(1.5rem, 3vw, 2.25rem);
+  --size-body: 1.0625rem;
+  --size-small: 0.9375rem;
+  --leading-tight: 1.05;
+  --leading-body: 1.55;
+
+  --space-1: 0.5rem; --space-2: 1rem; --space-3: 1.5rem; --space-4: 2.5rem; --space-5: 4.5rem;
+  --radius-control: 10px;  /* buttons, inputs */
+  --radius-panel: 16px;    /* panels, tables */
+  --shadow-raised: 0 6px 18px rgba(20, 32, 28, 0.10);
+  --measure: 62ch;
+}
+
+*{box-sizing:border-box}
+body{margin:0;font-family:var(--font);font-size:var(--size-body);line-height:var(--leading-body);color:var(--ink);background:var(--paper)}
+::selection{background:var(--brand-tint)}
+:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+main{max-width:72rem;margin:0 auto;padding:var(--space-3)}
+h1{font-size:var(--size-h2);line-height:1.15;letter-spacing:-0.02em;margin:0 0 var(--space-1)}
+h2{font-size:1.375rem;letter-spacing:-0.01em;margin:var(--space-4) 0 var(--space-2)}
+p{margin:0 0 var(--space-1);max-width:var(--measure)}
+.summary{color:var(--muted)}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:var(--size-small);font-variant-numeric:tabular-nums}
+th,td{text-align:left;vertical-align:top;padding:.75rem var(--space-2) .75rem 0;border-bottom:1px solid var(--line)}
+thead th{color:var(--muted);font-weight:600}
+tbody th{font-weight:600;min-width:11rem}
+.state{display:inline-block;padding:.1rem .6rem;border-radius:999px;border:1px solid;font-weight:600;white-space:nowrap}
+.ok{color:var(--brand);background:var(--brand-tint);border-color:var(--brand)}
+.mild{color:var(--signal);background:var(--signal-tint);border-color:var(--signal)}
+.severe{color:var(--danger);background:var(--danger-tint);border-color:var(--danger)}
+ul{list-style:none;margin:0;padding:0}
+.ev{display:flex;gap:var(--space-1);align-items:center;margin-bottom:.35rem}
+.ev img{width:72px;height:54px;object-fit:cover;border-radius:var(--radius-control);border:1px solid var(--line-strong)}
+.none,.reason{color:var(--muted)}
+.reason{font-size:var(--size-small);margin-top:.25rem}
+.flags>li{display:flex;gap:var(--space-2);align-items:flex-start;padding:var(--space-2) 0;border-bottom:1px solid var(--line)}
+.panel{background:var(--surface);border-radius:var(--radius-panel);padding:var(--space-3)}
+footer{color:var(--muted);font-size:var(--size-small);margin-top:var(--space-4)}
+</style></head><body><main>
+<h1>Acceptance stand-in</h1>
+<p class="summary">10 filled, 2 in conflict, 2 need a person, 2 missing. 2 high-level flags.</p>
+<h2>Flags for the planner</h2>
+<ul class="flags"><li><span class="state severe">High</span><div><p>The roof looks like corrugated fibre cement, which may contain asbestos. Have it assessed before any roof work is planned.</p><ul><li class="ev photo"><span>Photo roof_01.jpg</span></li><li class="ev photo"><span>Photo roof_02.jpg</span></li></ul><p class="reason">Rule source: Reonic track brief, domain tips</p></div></li><li><span class="state severe">High</span><div><p>The meter cabinet looks outdated. It may have to be replaced before solar or a heat pump can be connected.</p><ul><li class="ev photo"><span>Photo meter_01.jpg</span></li></ul><p class="reason">Rule source: Reonic track brief, domain tips</p></div></li><li><span class="state mild">Medium</span><div><p>No usable photo of the house connection box and main fuse. The fuse rating is needed for a heat pump or wallbox.</p><ul><li class="ev"><span>No usable photo in category house_connection</span></li></ul><p class="reason">Rule source: Reonic track brief, domain tips</p></div></li><li><span class="state mild">Medium</span><div><p>There is no hot water tank. A heat pump usually needs a new tank.</p><ul><li class="ev"><span>Said at 0:25: "all three if it makes sense"</span></li><li class="ev"><span>Said at 1:40: "There is no tank"</span></li></ul><p class="reason">Rule source: Reonic track brief, domain tips</p></div></li><li><span class="state mild">Medium</span><div><p>The outdoor unit would be less than 5 m from a neighbour. Check noise limits for this location.</p><ul><li class="ev photo"><span>Photo garden_01.jpg</span></li></ul><p class="reason">Rule source: Reonic track brief, domain tips</p></div></li><li><span class="state mild">Medium</span><div><p>What the owner said and what the photos show disagree on &quot;Tile type&quot;. See the item for both sources.</p><ul><li class="ev photo"><span>Photo roof_01.jpg</span></li><li class="ev photo"><span>Photo roof_02.jpg</span></li><li class="ev"><span>Said at 1:04: "Clay tiles, the normal ones"</span></li></ul><p class="reason">Rule source: pipeline</p></div></li><li><span class="state mild">Medium</span><div><p>What the owner said and what the photos show disagree on &quot;Meter cabinet replacement&quot;. See the item for both sources.</p><ul><li class="ev photo"><span>Photo meter_01.jpg</span></li><li class="ev"><span>Said at 1:19: "it is a modern one"</span></li></ul><p class="reason">Rule source: pipeline</p></div></li><li><span class="state ok">Low</span><div><p>Obstacles on the roof reduce usable area and add shade: chimney, satellite dish.</p><ul><li class="ev photo"><span>Photo roof_01.jpg</span></li><li class="ev photo"><span>Photo roof_02.jpg</span></li></ul><p class="reason">Rule source: Reonic track brief, domain tips</p></div></li><li><span class="state ok">Low</span><div><p>An existing system is present and changes the plan: wallbox.</p><ul><li class="ev photo"><span>Photo garage_01.jpg</span></li><li class="ev"><span>Said at 2:28: "wallbox in the garage"</span></li></ul><p class="reason">Rule source: Reonic track brief, domain tips</p></div></li><li><span class="state ok">Low</span><div><p>These photos are blurred or unusable and were not used as evidence: blurry_01.jpg.</p><ul><li class="ev photo"><span>Photo blurry_01.jpg</span></li></ul><p class="reason">Rule source: pipeline</p></div></li></ul>
+<h2>Needs your attention</h2>
+<div class="scroll"><table><thead><tr><th scope="col">Item</th><th scope="col">Answer</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody><tr id="roof_tile_type"><th scope="row">Tile type</th><td>Other<p class="reason">Sources disagree (photo: corrugated fibre cement sheets; photo: corrugated fibre cement sheets; transcript: clay tiles).</p></td><td><span class="state mild">Conflict</span></td><td><ul><li class="ev photo"><span>Photo roof_01.jpg</span></li><li class="ev photo"><span>Photo roof_02.jpg</span></li><li class="ev"><span>Said at 1:04: "Clay tiles, the normal ones"</span></li></ul></td></tr><tr id="scaffolding"><th scope="row">Can scaffolding be put up?</th><td><span class="none">No answer</span></td><td><span class="state severe">Missing</span></td><td><span class="none">No evidence</span></td></tr><tr id="meter_cabinet_replacement"><th scope="row">Meter cabinet replacement</th><td>Yes<p class="reason">Sources disagree (photo: true; photo: true; photo: true; transcript: false).</p></td><td><span class="state mild">Conflict</span></td><td><ul><li class="ev photo"><span>Photo meter_01.jpg</span></li><li class="ev"><span>Said at 1:19: "it is a modern one"</span></li></ul></td></tr><tr id="house_connection_photos"><th scope="row">House connection box and main fuse</th><td><span class="none">No answer</span></td><td><span class="state severe">Missing</span></td><td><span class="none">No evidence</span></td></tr><tr id="hp_neighbour_distance"><th scope="row">Distance from heat pump location to neighbours</th><td>&lt; 5 m<p class="reason">Low confidence in the only source.</p></td><td><span class="state mild">Needs a person</span></td><td><ul><li class="ev photo"><span>Photo garden_01.jpg</span></li></ul></td></tr></tbody></table></div>
+<h2>The whole checklist</h2>
+<div class="scroll"><table><thead><tr><th scope="col">Item</th><th scope="col">Answer</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody><tr id="interests"><th scope="row">What is the customer interested in?</th><td>PV, Battery, Heat pump</td><td><span class="state ok">Filled</span></td><td><ul><li class="ev"><span>Said at 0:25: "all three if it makes sense"</span></li></ul></td></tr><tr id="ownership"><th scope="row">Ownership</th><td>Owner and primary residence</td><td><span class="state ok">Filled</span></td><td><ul><li class="ev"><span>Said at 0:38: "own it outright, and we live here all year"</span></li></ul></td></tr><tr id="listed_building"><th scope="row">Is the building listed (heritage protection)?</th><td>No</td><td><span class="state ok">Filled</span></td><td><ul><li class="ev"><span>Said at 0:53: "No, nothing like that"</span></li></ul></td></tr><tr id="timing"><th scope="row">When should the project be carried out?</th><td>As soon as possible</td><td><span class="state ok">Filled</span></td><td><ul><li class="ev"><span>Said at 2:12: "As soon as possible"</span></li></ul></td></tr><tr id="notes"><th scope="row">Anything else the planner should know</th><td>The gas boiler is twenty years old.</td><td><span class="state ok">Filled</span></td><td><ul><li class="ev"><span>Said at 0:25: "The gas boiler is twenty years old"</span></li></ul></td></tr><tr id="roof_tile_type"><th scope="row">Tile type</th><td>Other<p class="reason">Sources disagree (photo: corrugated fibre cement sheets; photo: corrugated fibre cement sheets; transcript: clay tiles).</p></td><td><span class="state mild">Conflict</span></td><td><ul><li class="ev photo"><span>Photo roof_01.jpg</span></li><li class="ev photo"><span>Photo roof_02.jpg</span></li><li class="ev"><span>Said at 1:04: "Clay tiles, the normal ones"</span></li></ul></td></tr><tr id="roof_photos"><th scope="row">Photos of the roof surfaces</th><td>roof_01.jpg, roof_02.jpg</td><td><span class="state ok">Filled</span></td><td><ul><li class="ev photo"><span>Photo roof_01.jpg</span></li><li class="ev photo"><span>Photo roof_02.jpg</span></li></ul></td></tr><tr id="scaffolding"><th scope="row">Can scaffolding be put up?</th><td><span class="none">No answer</span></td><td><span class="state severe">Missing</span></td><td><span class="none">No evidence</span></td></tr><tr id="meter_cabinet_replacement"><th scope="row">Meter cabinet replacement</th><td>Yes<p class="reason">Sources disagree (photo: true; photo: true; photo: true; transcript: false).</p></td><td><span class="state mild">Conflict</span></td><td><ul><li class="ev photo"><span>Photo meter_01.jpg</span></li><li class="ev"><span>Said at 1:19: "it is a modern one"</span></li></ul></td></tr><tr id="meter_cabinet_photos"><th scope="row">Photos of the meter cabinet</th><td>meter_01.jpg</td><td><span class="state ok">Filled</span></td><td><ul><li class="ev photo"><span>Photo meter_01.jpg</span></li></ul></td></tr><tr id="house_connection_photos"><th scope="row">House connection box and main fuse</th><td><span class="none">No answer</span></td><td><span class="state severe">Missing</span></td><td><span class="none">No evidence</span></td></tr><tr id="existing_systems"><th scope="row">Existing systems</th><td>Wallbox</td><td><span class="state ok">Filled</span></td><td><ul><li class="ev photo"><span>Photo garage_01.jpg</span></li><li class="ev"><span>Said at 2:28: "wallbox in the garage"</span></li></ul></td></tr><tr id="hp_neighbour_distance"><th scope="row">Distance from heat pump location to neighbours</th><td>&lt; 5 m<p class="reason">Low confidence in the only source.</p></td><td><span class="state mild">Needs a person</span></td><td><ul><li class="ev photo"><span>Photo garden_01.jpg</span></li></ul></td></tr><tr id="hp_location_photos"><th scope="row">Heat pump location outdoors</th><td>garden_01.jpg</td><td><span class="state ok">Filled</span></td><td><ul><li class="ev photo"><span>Photo garden_01.jpg</span></li></ul></td></tr><tr id="hot_water"><th scope="row">How is hot water supplied?</th><td>Instantaneous water heater</td><td><span class="state ok">Filled</span></td><td><ul><li class="ev"><span>Said at 1:40: "There is no tank"</span></li></ul></td></tr><tr id="signature"><th scope="row">Consultant signature</th><td><span class="none">No answer</span><p class="reason">A person signs.</p></td><td><span class="state mild">Needs a person</span></td><td><span class="none">No evidence</span></td></tr></tbody></table></div>
+<h2>How this was produced</h2>
+<div class="panel"><ul><li><strong>perceive</strong>: 6 photos from cache</li><li><strong>listen</strong>: facts from cache</li><li><strong>map</strong>: title keywords from config/mapping.json</li><li><strong>reconcile</strong>: 16 items</li><li><strong>verify</strong>: skipped: offline run</li><li><strong>flag</strong>: 10 flags</li></ul><p class="reason">Outside calls in this run: 0 model, 0 search. Read from cache: 7.</p></div>
+<footer>Jagro flags what should be looked at. A qualified person decides.</footer>
+</main></body></html>

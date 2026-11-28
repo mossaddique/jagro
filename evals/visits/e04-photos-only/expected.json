@@ -1,0 +1,36 @@
+{
+  "about": "No conversation was recorded. Photos show a fibre cement roof and an old cabinet. Questions only a person can answer stay missing.",
+  "items": {
+    "roof_tile_type": {
+      "value": "Other",
+      "status": "filled"
+    },
+    "meter_cabinet_replacement": {
+      "value": "Yes",
+      "status": "filled"
+    },
+    "interests": {
+      "value": [],
+      "status": "missing"
+    },
+    "ownership": {
+      "value": null,
+      "status": "missing"
+    },
+    "timing": {
+      "value": null,
+      "status": "missing"
+    },
+    "house_connection_photos": {
+      "value": [
+        "hak_1.jpg"
+      ],
+      "status": "filled"
+    }
+  },
+  "flags": [
+    "asbestos",
+    "meter cabinet",
+    "obstacles"
+  ]
+}
