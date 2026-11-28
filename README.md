@@ -34,7 +34,7 @@ Jagro has zero runtime npm dependencies. The project runs directly on Node stand
 ### Basic commands
 
 ```bash
-make check      # runs copy checks, design token checks, 61 unit tests, and 33 acceptance tests
+make check      # runs copy checks, design token checks, 66 unit tests, and 33 acceptance tests
 make serve      # starts local web server at http://127.0.0.1:4173
 make eval       # executes eval suite across test visits and writes evals/report.json
 make fixture    # fills sample visit offline and generates out/v01.report.html
@@ -68,12 +68,12 @@ Jagro integrates the following technologies across its pipeline, interface, and 
 
 ### Partner integrations
 
-These partner adapters are implemented behind `packages/providers` with stand-in HTTP tests (workspace UI routes wired separately):
+These partner adapters are implemented behind `packages/providers` with stand-in HTTP tests and wired into the workspace server:
 
-- **Gradium** (`packages/providers/src/gradium.ts`): Text-to-speech audio readout of "Before you leave the site" open checklist items.
-- **Vonage** (`packages/providers/src/vonage.ts`): Verify v2 two-factor authentication (2FA) sign-in helpers for hosted mode.
-- **Tavily** (`packages/providers/src/tavily.ts`): Search adapter and `rule-sources` lookup script for official German regulatory standards and technical norms in `config/rules.json`.
-- **ClickHouse** (`packages/providers/src/clickhouse.ts`): HTTPS plain-SQL adapter for storing and querying visits, flags, and evaluation telemetry.
+- **Gradium** (`packages/providers/src/gradium.ts`): Text-to-speech audio readout of "Before you leave the site" open checklist items via `GET /visits/:id/aloud`.
+- **Vonage** (`packages/providers/src/vonage.ts`): Verify v2 two-factor authentication (2FA) sign-in routes (`/login`, `/verify`) for hosted mode (`JAGRO_HOSTED=1`).
+- **Tavily** (`packages/providers/src/tavily.ts`): Search adapter and `rule-sources` CLI lookup script for official German regulatory standards and technical norms in `config/rules.json`.
+- **ClickHouse** (`packages/providers/src/clickhouse.ts`): HTTPS plain-SQL adapter for storing visits on fill and querying overview counts with date filtering.
 
 ## Grouped test visits and synthetic data
 
@@ -96,7 +96,7 @@ Verification covers three distinct levels:
 
 | Test suite | Purpose | Current result |
 |---|---|---|
-| `make check` (unit tests) | 61 unit tests validating pipeline stages, request shapes, mock servers, caching, retry logic, web routes, and partner adapters | 61 of 61 pass |
+| `make check` (unit tests) | 66 unit tests validating pipeline stages, request shapes, mock servers, caching, retry logic, network-outage guard, web routes, and partner adapters | 66 of 66 pass |
 | `make accept` (acceptance tests) | 33 end-to-end command line checks on visit v01 validating statuses, evidence links, conflicts, and corrections | 33 of 33 pass |
 | `make eval` (scenario evaluation) | 6 synthetic scenario visits in `evals/visits/` testing values, statuses, planted conflicts, and risk flags | 40 of 40 values correct, 40 of 40 statuses correct, 1 planted conflict caught, 12 of 12 flags found, 0 extra high flags, 0 answers without evidence |
 | Live model benchmark | Full visual evaluation on external photo datasets | Pending real benchmark execution; output target is `evals/report.json` |
