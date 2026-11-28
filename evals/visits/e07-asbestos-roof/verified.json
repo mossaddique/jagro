@@ -1,0 +1,34 @@
+{
+  "checks": [
+    {
+      "item": "interests",
+      "verdict": "supported",
+      "reason": "The customer explicitly stated that they are interested in PV and a battery."
+    },
+    {
+      "item": "ownership",
+      "verdict": "supported",
+      "reason": "The customer explicitly stated that they are the owner and that it is their primary residence."
+    },
+    {
+      "item": "listed_building",
+      "verdict": "supported",
+      "reason": "The customer explicitly stated that the building is not listed."
+    },
+    {
+      "item": "timing",
+      "verdict": "supported",
+      "reason": "The customer explicitly stated that they want to carry out the project in 2-3 months."
+    },
+    {
+      "item": "roof_tile_type",
+      "verdict": "supported",
+      "reason": "The photo roof_01.jpg shows corrugated fiber-cement sheets rather than standard roof tiles, supporting the classification as 'Other'."
+    },
+    {
+      "item": "meter_cabinet_replacement",
+      "verdict": "cannot_tell",
+      "reason": "The photo cabinet_01.jpg only shows part of the cabinet with exposed wiring around the meter and a closed lower section, which is insufficient to confirm that no replacement is needed."
+    }
+  ]
+}

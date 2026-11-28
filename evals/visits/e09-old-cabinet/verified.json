@@ -1,0 +1,34 @@
+{
+  "checks": [
+    {
+      "item": "interests",
+      "verdict": "supported",
+      "reason": "The customer explicitly stated that they are interested in PV and a battery."
+    },
+    {
+      "item": "ownership",
+      "verdict": "supported",
+      "reason": "The customer explicitly stated that they are the owner and that the property is their primary residence."
+    },
+    {
+      "item": "listed_building",
+      "verdict": "supported",
+      "reason": "The customer explicitly stated that the building is not listed."
+    },
+    {
+      "item": "timing",
+      "verdict": "supported",
+      "reason": "The customer explicitly stated that they want to carry out the project in 2-3 months."
+    },
+    {
+      "item": "roof_tile_type",
+      "verdict": "supported",
+      "reason": "The roof in roof_01.jpg is visibly covered with S-shaped clay pantiles."
+    },
+    {
+      "item": "meter_cabinet_replacement",
+      "verdict": "supported",
+      "reason": "The photo cabinet_01.jpg shows a severely outdated meter box with an old mechanical meter, porcelain screw-in fuses, and exposed wiring that lacks modern safety components and space required for PV and battery integration."
+    }
+  ]
+}

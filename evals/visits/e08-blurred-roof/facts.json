@@ -1,0 +1,49 @@
+{
+  "facts": [
+    {
+      "key": "ownership",
+      "value": "owner_occupier",
+      "segment": 0,
+      "quote": "I am the owner and this is my primary residence.",
+      "confidence": 0.95,
+      "hedged": false
+    },
+    {
+      "key": "listed_building",
+      "value": false,
+      "segment": 0,
+      "quote": "The building is not listed.",
+      "confidence": 0.95,
+      "hedged": false
+    },
+    {
+      "key": "timing",
+      "value": "2-3 months",
+      "segment": 0,
+      "quote": "We want to do this in 2-3 months.",
+      "confidence": 0.95,
+      "hedged": false
+    },
+    {
+      "key": "interests",
+      "value": [
+        "pv",
+        "battery"
+      ],
+      "segment": 1,
+      "quote": "We are interested in PV and a Battery.",
+      "confidence": 0.95,
+      "hedged": false
+    },
+    {
+      "key": "note",
+      "value": "Customer took a potentially blurry photo of the roof and a photo of the cabinet.",
+      "segment": 2,
+      "quote": "I snapped a quick photo of the roof, it might be blurry. And the cabinet.",
+      "confidence": 0.8,
+      "hedged": false
+    }
+  ],
+  "dropped": 0,
+  "sent": 3
+}

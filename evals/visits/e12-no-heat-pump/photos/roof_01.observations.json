@@ -1,0 +1,39 @@
+{
+  "category": "roof",
+  "observations": [
+    {
+      "fact": "roof_covering",
+      "value": "clay pantiles",
+      "confidence": 0.85
+    },
+    {
+      "fact": "roof_obstacle",
+      "value": "chimney",
+      "confidence": 0.95
+    },
+    {
+      "fact": "roof_obstacle",
+      "value": "overhead power line mast",
+      "confidence": 0.95
+    },
+    {
+      "fact": "roof_obstacle",
+      "value": "small skylight",
+      "confidence": 0.8
+    },
+    {
+      "fact": "roof_pitch",
+      "value": "45-50 degrees",
+      "confidence": 0.65
+    },
+    {
+      "fact": "property_type",
+      "value": "single-family",
+      "confidence": 0.85
+    }
+  ],
+  "quality": {
+    "blur": false,
+    "usable": true
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "facts": [
+    {
+      "key": "ownership",
+      "value": "owner_occupier",
+      "segment": 0,
+      "quote": "I am the owner.",
+      "confidence": 0.8,
+      "hedged": false
+    },
+    {
+      "key": "listed_building",
+      "value": false,
+      "segment": 0,
+      "quote": "Not listed.",
+      "confidence": 1,
+      "hedged": false
+    },
+    {
+      "key": "timing",
+      "value": "2-3 months",
+      "segment": 0,
+      "quote": "Looking at 2-3 months.",
+      "confidence": 1,
+      "hedged": false
+    },
+    {
+      "key": "interests",
+      "value": [
+        "pv",
+        "battery",
+        "heat pump"
+      ],
+      "segment": 0,
+      "quote": "I want PV, a Battery, and a Heat pump.",
+      "confidence": 1,
+      "hedged": false
+    },
+    {
+      "key": "meter_cabinet_state",
+      "value": "modern",
+      "segment": 1,
+      "quote": "the modern meter cabinet",
+      "confidence": 1,
+      "hedged": false
+    }
+  ],
+  "dropped": 0,
+  "sent": 2
+}

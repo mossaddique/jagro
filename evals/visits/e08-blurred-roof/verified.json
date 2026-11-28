@@ -1,0 +1,34 @@
+{
+  "checks": [
+    {
+      "item": "interests",
+      "verdict": "supported",
+      "reason": "The customer explicitly stated that they are interested in PV and a battery."
+    },
+    {
+      "item": "ownership",
+      "verdict": "supported",
+      "reason": "The customer directly stated that they are the owner and that the property is their primary residence."
+    },
+    {
+      "item": "listed_building",
+      "verdict": "supported",
+      "reason": "The customer explicitly confirmed that the building is not listed."
+    },
+    {
+      "item": "timing",
+      "verdict": "supported",
+      "reason": "The customer directly stated that they want to carry out the project in 2-3 months."
+    },
+    {
+      "item": "notes",
+      "verdict": "supported",
+      "reason": "The customer mentioned taking a quick photo of the roof that might be blurry along with a photo of the cabinet."
+    },
+    {
+      "item": "meter_cabinet_replacement",
+      "verdict": "supported",
+      "reason": "The photo shows a modern, clean meter cabinet equipped with a digital meter, modern breakers, and ample free DIN rail space, indicating that replacement is not required."
+    }
+  ]
+}

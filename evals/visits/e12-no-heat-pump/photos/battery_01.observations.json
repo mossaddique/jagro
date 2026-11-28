@@ -1,0 +1,19 @@
+{
+  "category": "house_connection",
+  "observations": [
+    {
+      "fact": "main_fuse_rating_a",
+      "value": 35,
+      "confidence": 0.98
+    },
+    {
+      "fact": "fuse_type",
+      "value": "NH blade fuses",
+      "confidence": 0.9
+    }
+  ],
+  "quality": {
+    "blur": false,
+    "usable": true
+  }
+}
