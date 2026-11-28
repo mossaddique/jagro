@@ -229,6 +229,7 @@ test("Gradium /visits/:id/aloud returns audio/wav when configured and refuses of
     // Offline/empty key: button hidden and /aloud returns 503 with 0 TTS calls
     await withEnv(
       {
+        GEMINI_API_KEY: "",
         GRADIUM_API_KEY: "",
         GRADIUM_BASE_URL: `http://127.0.0.1:${gradiumPort}`,
         JAGRO_HOSTED: "",
@@ -253,6 +254,7 @@ test("Gradium /visits/:id/aloud returns audio/wav when configured and refuses of
     // Configured Gradium key: button shown on visit page and /aloud returns audio/wav
     await withEnv(
       {
+        GEMINI_API_KEY: "",
         GRADIUM_API_KEY: "test-gradium-key",
         GRADIUM_BASE_URL: `http://127.0.0.1:${gradiumPort}`,
         JAGRO_HOSTED: "",
@@ -503,6 +505,7 @@ test("ClickHouse saves on fill, queries overview when configured, and falls back
     // 1. Enabled ClickHouse saves on POST /visits/:id/fill
     await withEnv(
       {
+        GEMINI_API_KEY: "",
         CLICKHOUSE_URL: `http://127.0.0.1:${chPort}`,
         CLICKHOUSE_USER: "default",
         CLICKHOUSE_PASSWORD: "ch-secret-password",
