@@ -263,21 +263,25 @@ function slotsPage(id: string, dir: string, notice = ""): string {
 </form>`;
   };
 
+  const photoThumb = (f: string) => existsSync(join(folder, f))
+    ? `<a href="/visits/${esc(id)}/photos/${esc(f)}"><img src="/visits/${esc(id)}/photos/${esc(f)}" alt="Photo ${esc(f)}" loading="lazy"></a>`
+    : `<span class="reason">Read earlier, file not kept here.</span>`;
+
   const slotCards = allSlots.map((s) => {
     const files = photosInSlot.get(s.slotId) ?? [];
     const photoList = files.length
-      ? `<div class="slot-photos">${files.map((f) => `<div class="slot-photo-item"><a href="/visits/${esc(id)}/photos/${esc(f)}"><img src="/visits/${esc(id)}/photos/${esc(f)}" alt="Photo ${esc(f)}" loading="lazy"></a><span>${esc(f)}</span>${moveForm(f, s.slotId)}</div>`).join("")}</div>`
+      ? `<div class="slot-photos">${files.map((f) => `<div class="slot-photo-item">${photoThumb(f)}<span>${esc(f)}</span>${moveForm(f, s.slotId)}</div>`).join("")}</div>`
       : `<p class="muted">No photo assigned yet${s.required ? " (required)" : ""}.</p>`;
     return `<div class="slot-card"><div class="row" style="justify-content:space-between;align-items:center"><h3>${esc(s.itemTitle)}: ${esc(s.partLabel)}</h3><span class="state ${files.length ? "ok" : s.required ? "severe" : "mild"}">${files.length ? `${files.length} photo${files.length > 1 ? "s" : ""}` : s.required ? "Missing" : "Optional"}</span></div>${photoList}</div>`;
   }).join("");
 
   const unusableList = unusable.length
-    ? `<div class="slot-photos">${unusable.map((u) => `<div class="slot-photo-item"><a href="/visits/${esc(id)}/photos/${esc(u.file)}"><img src="/visits/${esc(id)}/photos/${esc(u.file)}" alt="Photo ${esc(u.file)}" loading="lazy"></a><span>${esc(u.file)}</span><p class="reason" style="margin:0">${esc(u.reason)}</p>${moveForm(u.file)}</div>`).join("")}</div>`
+    ? `<div class="slot-photos">${unusable.map((u) => `<div class="slot-photo-item">${photoThumb(u.file)}<span>${esc(u.file)}</span><p class="reason" style="margin:0">${esc(u.reason)}</p>${moveForm(u.file)}</div>`).join("")}</div>`
     : `<p class="muted">All uploaded photos are usable.</p>`;
 
   const unplaced = photos.filter((f) => !assignedPhotos.has(f) && !unusable.some((u) => u.file === f));
   const unplacedSection = unplaced.length
-    ? `<h2>Unassigned photos</h2><div class="slot-photos">${unplaced.map((f) => `<div class="slot-photo-item"><a href="/visits/${esc(id)}/photos/${esc(f)}"><img src="/visits/${esc(id)}/photos/${esc(f)}" alt="Photo ${esc(f)}" loading="lazy"></a><span>${esc(f)}</span>${moveForm(f)}</div>`).join("")}</div>`
+    ? `<h2>Unassigned photos</h2><div class="slot-photos">${unplaced.map((f) => `<div class="slot-photo-item">${photoThumb(f)}<span>${esc(f)}</span>${moveForm(f)}</div>`).join("")}</div>`
     : "";
 
   return page(`Photo slots - ${id}`, `${notice ? `<p class="notice" role="status">${esc(notice)}</p>` : ""}
