@@ -1,5 +1,4 @@
-# Not yet tested on a clean machine. See docs/HANDOFF.md.
-FROM node:22-alpine
+FROM node:24-alpine
 WORKDIR /app
 COPY . .
 ENV HOST=0.0.0.0 PORT=4173
