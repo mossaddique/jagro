@@ -76,9 +76,9 @@ test("empty key returns { ok: false }", async () => {
       assert.ok(statusEmpty.reason.length > 0);
     }
 
-    delete process.env.GRADIUM_API_KEY;
-    const statusDeleted = gradiumStatus();
-    assert.equal(statusDeleted.ok, false);
+    process.env.GRADIUM_API_KEY = "   ";
+    const statusBlank = gradiumStatus();
+    assert.equal(statusBlank.ok, false);
 
     const emptyCacheDir = join(tempDir, "empty-key-cache");
     await assert.rejects(

@@ -84,11 +84,11 @@ after(() => {
 
 beforeEach(() => {
   requests.length = 0;
-  delete process.env.VONAGE_API_KEY;
-  delete process.env.VONAGE_API_SECRET;
-  delete process.env.VONAGE_BASE_URL;
-  delete process.env.VONAGE_AUTH_MODE;
-  delete process.env.JAGRO_HOSTED;
+  process.env.VONAGE_API_KEY = "";
+  process.env.VONAGE_API_SECRET = "";
+  process.env.VONAGE_BASE_URL = "";
+  process.env.VONAGE_AUTH_MODE = "";
+  process.env.JAGRO_HOSTED = "";
 });
 
 test("vonageStatus is off when !hosted", () => {
@@ -116,7 +116,7 @@ test("vonageStatus is off when key/secret missing", () => {
   process.env.VONAGE_API_KEY = "test-key";
   assert.equal(vonageStatus({ hosted: true }).enabled, false);
 
-  delete process.env.VONAGE_API_KEY;
+  process.env.VONAGE_API_KEY = "";
   process.env.VONAGE_API_SECRET = "test-secret";
   assert.equal(vonageStatus({ hosted: true }).enabled, false);
 });
