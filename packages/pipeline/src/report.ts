@@ -85,6 +85,7 @@ tbody th{font-weight:600;min-width:11rem}
 .severe{color:var(--danger);background:var(--danger-tint);border-color:var(--danger)}
 ul{list-style:none;margin:0;padding:0}
 .ev{display:flex;gap:var(--space-1);align-items:center;margin-bottom:.35rem}
+.ev span{overflow-wrap:anywhere;min-width:0}
 .ev img{width:72px;height:54px;object-fit:cover;border-radius:var(--radius-control);border:1px solid var(--line-strong)}
 .none,.reason{color:var(--muted)}
 .reason{font-size:var(--size-small);margin-top:.25rem}
