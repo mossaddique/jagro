@@ -94,13 +94,13 @@ async function post(stage: Stage, ep: { baseUrl: string; key: string }, body: st
   let lastError = "";
   for (let attempt = 0; attempt <= limits.max_retries; attempt++) {
     if (usage.model_calls >= limits.max_model_calls_per_day) throw new Error(`Cap of ${limits.max_model_calls_per_day} model calls reached. Nothing more was sent. Raise it in config/models.json if this is expected.`);
-    usage.model_calls += 1;
     let res: Response;
     try {
       res = await fetch(`${ep.baseUrl}/chat/completions`, { method: "POST", headers: { "content-type": "application/json", ...(ep.key ? { authorization: `Bearer ${ep.key}` } : {}) }, body });
     } catch {
       throw new Error(`The model service at ${ep.baseUrl} could not be reached for the ${stage} stage. Check the connection, or that the local server is running.`);
     }
+    usage.model_calls += 1;
     if (res.status === 429 || res.status === 503) {
       lastError = `The model service answered ${res.status}.`;
       await new Promise((r) => setTimeout(r, 400 * 2 ** attempt));

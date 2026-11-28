@@ -215,3 +215,33 @@ test("offline, nothing is sent even when a model is reachable", async () => {
   assert.equal(seen.length, n);
   assert.match(out.stages.perceive, /not read/);
 });
+
+test("unreachable model service stops cleanly without counting calls or writing stage outputs", async () => {
+  const netDir = mkdtempSync(join(tmpdir(), "jagro-net-"));
+  const savedBaseUrl = process.env.JAGRO_BASE_URL;
+  const savedMode = process.env.JAGRO_MODE;
+  const savedGemini = process.env.GEMINI_API_KEY;
+  cpSync(SRC, netDir, { recursive: true });
+  rmSync(join(netDir, "facts.json"));
+  rmSync(join(netDir, ".cache"), { recursive: true, force: true });
+  for (const f of readdirSync(join(netDir, "photos"))) rmSync(join(netDir, "photos", f));
+  writeFileSync(join(netDir, "photos", "roof_net.jpg"), "unreachable photo bytes");
+  process.env.JAGRO_MODE = "local";
+  process.env.JAGRO_BASE_URL = "http://127.0.0.1:1/v1";
+  process.env.GEMINI_API_KEY = "";
+  const before = getUsage().model_calls;
+  try {
+    await assert.rejects(() => fill(netDir), /could not be reached/);
+    assert.equal(getUsage().model_calls, before);
+    assert.equal(existsSync(join(netDir, "photos", "roof_net.observations.json")), false);
+    assert.equal(existsSync(join(netDir, "facts.json")), false);
+  } finally {
+    if (savedBaseUrl === undefined) delete process.env.JAGRO_BASE_URL;
+    else process.env.JAGRO_BASE_URL = savedBaseUrl;
+    if (savedMode === undefined) delete process.env.JAGRO_MODE;
+    else process.env.JAGRO_MODE = savedMode;
+    if (savedGemini === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = savedGemini;
+    rmSync(netDir, { recursive: true, force: true });
+  }
+});
