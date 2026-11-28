@@ -141,3 +141,6 @@ export async function askTools(stage: Stage, cacheKey: unknown, cacheDir: string
   save(file, calls);
   return calls;
 }
+
+export * from "./vonage.ts";
+
