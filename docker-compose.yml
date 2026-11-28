@@ -6,5 +6,7 @@ services:
     env_file:
       - path: .env
         required: false
+    environment:
+      JAGRO_TYPE: outfit
     volumes:
       - ./data:/app/data

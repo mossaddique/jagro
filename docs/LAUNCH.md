@@ -1,6 +1,6 @@
 # Launch guide
 
-This guide documents how to run Jagro locally on Monday and how to deploy the Docker container to Render.
+This guide documents how to run Jagro locally on Monday and how to deploy the read-only `--demo` Docker container to Render.
 
 ## Local setup and run
 
@@ -56,12 +56,14 @@ Set these environment variables in your Render service settings:
 |---|---|---|
 | `HOST` | `0.0.0.0` | Binds server to all network interfaces |
 | `PORT` | `4173` | Internal listening port |
+| `JAGRO_TYPE` | `outfit` | Enables the self-hosted Outfit typeface |
+| `JAGRO_DEMO` | `1` | Starts read-only demo mode using saved test visits |
 
 ### Start command
 
-The container uses the default command specified in `Dockerfile`:
+The container runs with `JAGRO_DEMO=1` (or pass `--demo`):
 ```bash
-node packages/web/src/server.ts
+node packages/web/src/server.ts --demo
 ```
 
 ### Cold start notice

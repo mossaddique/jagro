@@ -1,37 +1,60 @@
-/* Jagro design tokens. Every colour used anywhere must come from this block. */
+/* Jagro design tokens. Every colour used anywhere must come from this block.
+   Full replacement for the old file: every old token name is kept, values changed, new tokens added at the end of each group.
+   Contrast ratios are computed by tools/check_design.py and listed in design/CONTRAST.md. */
 :root {
-  --ink: #14201c;          /* text. 16.8:1 on --paper */
-  --muted: #48574f;        /* secondary text. 7.6:1 on --paper */
+  --ink: #141414;          /* text. 18.4:1 on --paper */
+  --muted: #56564f;        /* secondary text. 7.4:1 on --paper */
   --paper: #ffffff;
-  --surface: #eef3f1;      /* quiet panels */
-  --line: #c9d3cf;         /* decorative dividers */
-  --line-strong: #6f8079;  /* control borders */
-  --brand: #0b5d4b;        /* actions and links. 7.8:1 on --paper */
-  --brand-tint: #e3f1ec;
+  --surface: #f4f4f1;      /* quiet panels */
+  --line: #d9d9d2;         /* decorative dividers */
+  --line-strong: #76766e;  /* control borders. 4.6:1 on --paper */
+  --brand: #141414;        /* actions, links, focus ring. Black, because yellow cannot carry text */
+  --brand-tint: #fff3b0;   /* text selection */
   --on-brand: #ffffff;
-  --signal: #9a4a06;       /* mild alert text. 6.3:1 on --paper */
-  --signal-tint: #fdf1e3;
+  --signal: #8a3d00;       /* mild alert text. 7.6:1 on --paper */
+  --signal-tint: #fde8d4;
   --danger: #a3231c;       /* severe alert text. 7.5:1 on --paper */
   --danger-tint: #fbeceb;
+
+  /* New in this version */
+  --accent: #ffd60a;       /* Jagro yellow. A fill only, never text and never a status. Ink on it 13.0:1 */
+  --accent-deep: #e3bc00;  /* the open part of the loop when it sits on yellow. Decorative */
+  --on-accent: #141414;
+  --brand-hover: #3a3a36;  /* primary button on hover. White on it 11.4:1 */
+  --ok: #0b5d4b;           /* Filled, Low, Ready to plan. 7.8:1 on --paper */
+  --ok-tint: #e3f1ec;
 
   /* Chart marks. Brighter than the text colours so a bar reads as data. Checked for colour-blind separation and 3:1 on --paper. Never used for text. */
   --mark-filled: #1f9d7a;
   --mark-person: #c7780f;
-  --mark-conflict: #2f73c9;
+  --mark-conflict: #244a9c;
   --mark-missing: #d6453d;
-  --mark-count: #47617a;   /* single-series bars */
+  --mark-count: #141414;   /* single-series bars */
 
+  /* Type, version A: device fonts only. This is the default and needs no font file. */
   --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Noto Sans", sans-serif;
+  /* Type, version B: Outfit (SIL Open Font License 1.1), self-hosted from design/fonts/.
+     Switch it on with <html data-type="outfit">. See IMPLEMENT.md before using it in the workspace. */
+  --font-outfit: "Outfit", ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Noto Sans", sans-serif;
   --size-display: clamp(2.25rem, 6vw, 4.5rem);
   --size-h2: clamp(1.5rem, 3vw, 2.25rem);
   --size-body: 1.0625rem;
   --size-small: 0.9375rem;
   --leading-tight: 1.05;
   --leading-body: 1.55;
+  --weight-display: 800;
 
   --space-1: 0.5rem; --space-2: 1rem; --space-3: 1.5rem; --space-4: 2.5rem; --space-5: 4.5rem;
-  --radius-control: 10px;  /* buttons, inputs */
-  --radius-panel: 16px;    /* panels, tables */
-  --shadow-raised: 0 6px 18px rgba(20, 32, 28, 0.10);
+  --radius-control: 12px;  /* inputs, thumbnails, notices */
+  --radius-panel: 16px;    /* panels, the to-do list */
+  --radius-button: 999px;  /* buttons and status chips */
+  --shadow-raised: 0 6px 18px rgba(20, 20, 20, 0.14);
   --measure: 62ch;
+}
+:root[data-type="outfit"] { --font: var(--font-outfit); }
+@font-face {
+  font-family: "Outfit";
+  src: url("fonts/outfit-variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
 }

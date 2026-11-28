@@ -80,6 +80,9 @@ export type Filled = {
   order: string[];
   flags: Flag[];
   overrides: Record<string, unknown>;
+  slotOverrides?: Record<string, string>;
+  seenFlags?: (number | string)[];
+  date?: string;
   stages: Record<string, string>;
   usage: Usage;
 };

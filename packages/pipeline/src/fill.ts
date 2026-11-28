@@ -4,14 +4,14 @@
  * Stages 0, 1, 2 and 4 call a model only for what is not cached yet, and only when a
  * provider can be reached. Stages 3 and 5 are code and always run.
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { countCacheHit, endpointFor, getUsage, type Stage } from "../../providers/src/index.ts";
 import { flag, type Rule } from "./flags.ts";
 import { reconcile, type Mapping } from "./reconcile.ts";
 import type { Filled, Usage } from "./types.ts";
-import { listen, mapTemplate, perceive, readTemplateMapping, verify } from "./stages.ts";
+import { applyVerifyChecks, listen, mapTemplate, perceive, readTemplateMapping, verify } from "./stages.ts";
 import { loadVisit } from "./visit.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
@@ -32,7 +32,18 @@ function sinceStart(start: Usage): Usage {
  * item id. With `offline`, or when no provider can be reached, only cached stage outputs
  * are used and no outside call is made.
  */
-export async function fill(dir: string, opts: { offline?: boolean; overrides?: Record<string, unknown>; map?: boolean } = {}): Promise<Filled> {
+export async function fill(
+  dir: string,
+  opts: {
+    offline?: boolean;
+    overrides?: Record<string, unknown>;
+    slotOverrides?: Record<string, string>;
+    seenFlags?: (number | string)[];
+    date?: string;
+    map?: boolean;
+    saveVerified?: boolean;
+  } = {}
+): Promise<Filled> {
   const { mapping, rules } = loadConfig();
   const start = getUsage();
   let visit = loadVisit(dir);
@@ -61,15 +72,50 @@ export async function fill(dir: string, opts: { offline?: boolean; overrides?: R
 
   visit = loadVisit(dir);
   countCacheHit(visit.photos.length + (visit.hasFacts ? 1 : 0));
-  const overrides = opts.overrides ?? {};
-  const { items, order, facts } = reconcile(visit, mapping, overrides, template);
+
+  let previousFilled: Partial<Filled> | null = null;
+  const filledPath = join(dir, "filled.json");
+  if (existsSync(filledPath)) {
+    try { previousFilled = JSON.parse(readFileSync(filledPath, "utf8")); } catch {}
+  }
+
+  const overrides = opts.overrides ?? previousFilled?.overrides ?? {};
+  const slotOverrides = opts.slotOverrides ?? previousFilled?.slotOverrides;
+  const seenFlags = opts.seenFlags ?? previousFilled?.seenFlags;
+
+  let date = opts.date ?? previousFilled?.date;
+  if (!date) {
+    const checklistPath = join(dir, "checklist.json");
+    if (existsSync(checklistPath)) {
+      try { date = statSync(checklistPath).mtime.toISOString().slice(0, 10); } catch {}
+    }
+  }
+  if (!date) date = new Date().toISOString().slice(0, 10);
+
+  const { items, order, facts } = reconcile(visit, mapping, overrides, template, slotOverrides);
   stages.reconcile = `${order.length} items`;
 
   const checker = can("verify");
-  if (checker.ok) stages.verify = `${await verify(dir, items)} answers downgraded (${checker.mode})`;
-  else stages.verify = `skipped: ${checker.reason}`;
+  const verifiedPath = join(dir, "verified.json");
+  if (checker.ok) stages.verify = `${await verify(dir, items, { saveVerified: opts.saveVerified })} answers downgraded (${checker.mode})`;
+  else if (existsSync(verifiedPath)) {
+    const saved = JSON.parse(readFileSync(verifiedPath, "utf8")) as { checks?: { item: string; verdict: string; reason: string }[] };
+    stages.verify = `${applyVerifyChecks(items, saved.checks ?? [])} answers downgraded (from cache)`;
+  } else stages.verify = `skipped: ${checker.reason}`;
 
   const flags = flag(rules, { facts, photos: visit.photos, items });
   stages.flag = `${flags.length} flags`;
-  return { visit: dir, checklist: visit.checklist.name ?? "checklist", items, order, flags, overrides, stages, usage: sinceStart(start) };
+  return {
+    visit: dir,
+    checklist: visit.checklist.name ?? "checklist",
+    items,
+    order,
+    flags,
+    overrides,
+    ...(slotOverrides ? { slotOverrides } : {}),
+    ...(seenFlags ? { seenFlags } : {}),
+    date,
+    stages,
+    usage: sinceStart(start),
+  };
 }

@@ -15,9 +15,9 @@ Visual assets referenced:
 - Voiceover: "This is Jagro. It stays awake during site visits so installers do not leave anything open."
 
 ### Screen: Visit intake (00:05 to 00:25)
-- Video: Browser opens to `/visits`. The user clicks visit `v01`. The visit folder loads six photos and one audio transcript of the homeowner interview.
-- Action: Show the raw files: photos of the roof, the meter cabinet, the garden path, and the garage.
-- Voiceover: "A consultant finishes an on-site visit. Six photos and a spoken interview go in. Jagro reads the images and the transcript together."
+- Video: Browser opens to `/visits`. The user clicks a grouped test visit (made by pairing reference photos from Reonic's ungrouped photo pool with a conversation transcript, not one single real house).
+- Action: Show the raw files: photos of the roof, the meter cabinet, the outdoor location, and the service connection.
+- Voiceover: "A test visit pairs site photos with a spoken interview transcript. Jagro reads the images and the conversation together, in N plus 2 model calls per visit plus one Map call per new template."
 
 ## Step 2: Checklist fills with evidence and photos in slots (00:25 to 00:55)
 
@@ -34,8 +34,8 @@ Visual assets referenced:
 
 ### Screen: Flags and Before you leave the site (00:55 to 01:10)
 - Video: Top of the page displays two conflict banners and one missing item alert under "Before you leave the site".
-- Action: Show the roof cover conflict. Photo `roof_01.jpg` shows corrugated sheets. The homeowner transcript states clay tiles.
-- Voiceover: "Jagro flags conflicts immediately. Photo roof_01 shows corrugated sheets. The homeowner transcript claims clay tiles. Jagro does not guess."
+- Action: Show the roof cover conflict. Photo `roof_01.jpg` shows corrugated sheets. The conversation transcript states clay tiles.
+- Voiceover: "Jagro flags conflicts immediately. Photo roof_01 shows corrugated sheets. What was said in the conversation states clay tiles. Jagro does not guess."
 
 ### Screen: User fixes the conflict (01:10 to 01:20)
 - Video: User clicks Needs your attention, selects Corrugated sheets based on the clear roof photo, adds note "Confirmed from photo", and clicks Save answer.

@@ -263,11 +263,24 @@ export function readTemplateMapping(visitDir: string): TemplateMapping | null {
   return existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as TemplateMapping) : null;
 }
 
+export function applyVerifyChecks(items: Record<string, FilledItem>, checks: { item: string; verdict: string; reason: string }[]): number {
+  let downgraded = 0;
+  for (const c of checks) {
+    const item = items[c.item];
+    if (!item || c.verdict === "supported" || !["not_supported", "cannot_tell"].includes(c.verdict)) continue;
+    if (item.status !== "filled" && item.status !== "conflict") continue;
+    item.status = "needs human";
+    item.reason = `The check of this answer against its evidence said: ${String(c.reason).slice(0, 200)}`;
+    downgraded += 1;
+  }
+  return downgraded;
+}
+
 /**
  * Stage 4. Asks, for every filled or conflict item, whether its evidence supports its
  * value. It only ever downgrades: an unsupported answer becomes "needs human" with the reason.
  */
-export async function verify(visitDir: string, items: Record<string, FilledItem>): Promise<number> {
+export async function verify(visitDir: string, items: Record<string, FilledItem>, opts: { saveVerified?: boolean } = {}): Promise<number> {
   const { instruction, schema } = loadPrompt("verify");
   const check = Object.entries(items).filter(([, i]) => (i.status === "filled" || i.status === "conflict") && i.type !== "Image" && !i.evidence.some((e) => e.type === "human"));
   if (check.length === 0) return 0;
@@ -288,14 +301,7 @@ export async function verify(visitDir: string, items: Record<string, FilledItem>
   }).join("\n");
   const parts: MsgPart[] = [{ type: "text", text: `Photos attached in this order: ${photos.join(", ") || "none"}\n\n${text}` }, ...photos.map((f) => ({ type: "image_url", image_url: { url: dataUri(join(visitDir, "photos", f)) } }) as MsgPart)];
   const raw = (await ask("verify", sha(text + photos.join()), join(visitDir, ".cache"), instruction, parts, schema)) as { checks?: { item: string; verdict: string; reason: string }[] };
-  let downgraded = 0;
-  for (const c of raw.checks ?? []) {
-    const item = items[c.item];
-    if (!item || c.verdict === "supported" || !["not_supported", "cannot_tell"].includes(c.verdict)) continue;
-    if (item.status !== "filled" && item.status !== "conflict") continue;
-    item.status = "needs human";
-    item.reason = `The check of this answer against its evidence said: ${String(c.reason).slice(0, 200)}`;
-    downgraded += 1;
-  }
-  return downgraded;
+  const checks = raw.checks ?? [];
+  if (opts.saveVerified) writeFileSync(join(visitDir, "verified.json"), JSON.stringify({ checks }, null, 2));
+  return applyVerifyChecks(items, checks);
 }

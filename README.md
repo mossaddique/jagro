@@ -18,7 +18,7 @@ The pipeline runs across five stages. Each stage produces an independent output 
 | 4. Verify | Filled answers with cited evidence | Verification pass; answers unsupported by evidence are downgraded, never kept |
 | 5. Flag | Reconciled checklist and risk rules | Actionable flags for the planner with severity level, explanation, and evidence |
 
-Stages 3 and 5 execute as deterministic TypeScript code. Stages 1, 2, and 4 use model adapters. Model outputs are cached on disk, allowing visits to be reconciled and re-evaluated repeatedly with zero outside calls.
+Stages 3 and 5 execute as deterministic TypeScript code. Stages 0, 1, 2, and 4 use model adapters. Cloud mode spends at most `N + 2` model calls per new visit with `N` photos (`N` Perceive, `1` Listen, `1` Verify), plus `1` Map call per new checklist template. Outputs are cached on disk, so re-running, correcting, or viewing a visit spends zero outside calls.
 
 When a photograph and the homeowner disagree, Jagro does not guess silently. It flags an explicit conflict, proposes the photo value, and displays both sources side by side for human review.
 
@@ -34,7 +34,7 @@ Jagro has zero runtime npm dependencies. The project runs directly on Node stand
 ### Basic commands
 
 ```bash
-make check      # runs copy checks, 50 unit tests, and 33 acceptance tests
+make check      # runs copy checks, design token checks, 61 unit tests, and 33 acceptance tests
 make serve      # starts local web server at http://127.0.0.1:4173
 make eval       # executes eval suite across test visits and writes evals/report.json
 make fixture    # fills sample visit offline and generates out/v01.report.html
@@ -61,19 +61,23 @@ Jagro integrates the following technologies across its pipeline, interface, and 
 
 - **Node.js (>=22.18)**: Native TypeScript execution without an external transpiler or build bundler.
 - **Zero runtime dependencies**: Pure standard library implementation for high reliability, fast startup, and reduced security surface.
-- **Google DeepMind Gemini**: Vision model for photo perception, transcript comprehension, and grounding verification across evidence items.
-- **Aikido**: Repository security scanner (scan will run once the GitHub remote is connected).
+- **Google DeepMind Gemini**: Vision and text models for template mapping, photo perception, transcript extraction, and evidence verification (`N + 2` calls per new visit plus `1` Map call per new template).
+- **Aikido**: Repository security scanner (scan runs once the GitHub remote is connected).
 - **Distil Labs and llama.cpp**: Local inference path for offline cellar visits using quantized models (such as Qwen) and task-tuned Listen models.
-- **design/tokens.css**: Light-mode colour, typography, spacing, and layout tokens without utility frameworks.
+- **design/tokens.css & Outfit typeface (OFL 1.1)**: Light-mode CSS tokens, self-hosted Outfit variable font (`JAGRO_TYPE=outfit`), and automated WCAG AA / colour-vision-deficiency checks (`scripts/check_design.py`).
 
 ### Partner integrations
 
-These partner adapters are implemented behind `packages/providers` with stand-in HTTP tests (workspace UI routes pending `wt/workspace-ui` review):
+These partner adapters are implemented behind `packages/providers` with stand-in HTTP tests (workspace UI routes wired separately):
 
 - **Gradium** (`packages/providers/src/gradium.ts`): Text-to-speech audio readout of "Before you leave the site" open checklist items.
 - **Vonage** (`packages/providers/src/vonage.ts`): Verify v2 two-factor authentication (2FA) sign-in helpers for hosted mode.
 - **Tavily** (`packages/providers/src/tavily.ts`): Search adapter and `rule-sources` lookup script for official German regulatory standards and technical norms in `config/rules.json`.
 - **ClickHouse** (`packages/providers/src/clickhouse.ts`): HTTPS plain-SQL adapter for storing and querying visits, flags, and evaluation telemetry.
+
+## Grouped test visits and synthetic data
+
+Reonic provided three spoken consultation transcripts, one example checklist, and 48 ungrouped reference photos. Because the photos came as an ungrouped pool rather than labelled property sets, test visits in this repository pair grouped subsets of those photos with a transcript (they do not represent one single real house). Additional evaluation scenarios (`e01` to `e06`), fixture visit `v01`, and generated checklists or transcripts created for coverage are explicitly synthetic and marked in each visit directory.
 
 ## Offline and local operation
 
@@ -92,7 +96,7 @@ Verification covers three distinct levels:
 
 | Test suite | Purpose | Current result |
 |---|---|---|
-| `make check` (unit tests) | 50 unit tests validating pipeline stages, request shapes, mock servers, caching, retry logic, filters, and partner adapters | 50 of 50 pass |
+| `make check` (unit tests) | 61 unit tests validating pipeline stages, request shapes, mock servers, caching, retry logic, web routes, and partner adapters | 61 of 61 pass |
 | `make accept` (acceptance tests) | 33 end-to-end command line checks on visit v01 validating statuses, evidence links, conflicts, and corrections | 33 of 33 pass |
 | `make eval` (scenario evaluation) | 6 synthetic scenario visits in `evals/visits/` testing values, statuses, planted conflicts, and risk flags | 40 of 40 values correct, 40 of 40 statuses correct, 1 planted conflict caught, 12 of 12 flags found, 0 extra high flags, 0 answers without evidence |
 | Live model benchmark | Full visual evaluation on external photo datasets | Pending real benchmark execution; output target is `evals/report.json` |

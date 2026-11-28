@@ -66,7 +66,7 @@ async function main(): Promise<void> {
     write(out, report(filled, dirname(resolve(out))));
     console.log(`Report written to ${out}.`);
   } else if (command === "eval") {
-    const s = await score(need(a, "visits"));
+    const s = await score(need(a, "visits"), { live: a.live === true });
     if (typeof a.out === "string") write(a.out, JSON.stringify(s, null, 2));
     console.log(JSON.stringify({ ...s, failures: s.failures.length }, null, 2));
   } else if (command === "rule-sources") {

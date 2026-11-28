@@ -4,6 +4,7 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { endpointFor } from "../../providers/src/index.ts";
 import { fill } from "./fill.ts";
 
 const norm = (v: unknown) => (Array.isArray(v) ? v : v === null || v === undefined ? [] : [v]).map((x) => String(x).toLowerCase()).sort().join("|");
@@ -15,14 +16,15 @@ export type Score = {
 };
 
 /** Runs the pipeline on every visit that has an expected.json and compares. */
-export async function score(dir: string): Promise<Score> {
+export async function score(dir: string, opts: { live?: boolean } = {}): Promise<Score> {
   const s: Score = { visits: 0, items: 0, correct_value: 0, correct_status: 0, conflicts_planted: 0, conflicts_found: 0, flags_expected: 0, flags_found: 0, flags_extra: 0, filled_without_evidence: 0, model_calls: 0, failures: [] };
+  const liveReady = opts.live && endpointFor("perceive").ok;
   for (const name of readdirSync(dir).sort()) {
     const visit = join(dir, name);
     const expPath = join(visit, "expected.json");
     if (!existsSync(expPath)) continue;
     const exp = JSON.parse(readFileSync(expPath, "utf8"));
-    const got = await fill(visit, { offline: true });
+    const got = await fill(visit, liveReady ? { offline: false, map: true, saveVerified: true } : { offline: true });
     s.visits += 1;
     s.model_calls += got.usage.model_calls;
     for (const [id, want] of Object.entries<any>(exp.items ?? {})) {

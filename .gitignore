@@ -10,3 +10,8 @@ uploads/
 out/
 data/visits/
 .cache/
+evals/visits/*/photos/*.jpeg
+evals/visits/*/photos/*.jpg
+evals/visits/*/photos/*.png
+evals/visits/*/photos/*.webp
+evals/visits/*/.cache/

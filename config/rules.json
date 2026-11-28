@@ -138,7 +138,7 @@
       "when": {
         "unusable_photo": true
       },
-      "text": "These photos are blurred or unusable and were not used as evidence: {files}.",
+      "text": "Blurred or unusable, so not used as evidence: {files}. Retake them if you are still on site.",
       "source": "https://www.baunormenlexikon.de/norm/din-18202/d077bf69-de3c-4c23-a50b-c82de4795fcd"
     }
   ]
