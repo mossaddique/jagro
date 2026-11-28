@@ -14,7 +14,7 @@
         ]
       },
       "text": "The roof looks like corrugated fibre cement, which may contain asbestos. Have it assessed before any roof work is planned.",
-      "source": "Reonic track brief, domain tips"
+      "source": "https://www.baua.de/DE/Angebote/Regelwerk/TRGS/TRGS-519"
     },
     {
       "id": "old-meter-cabinet",
@@ -26,7 +26,7 @@
         "from": "photo"
       },
       "text": "The meter cabinet looks outdated. It may have to be replaced before solar or a heat pump can be connected.",
-      "source": "Reonic track brief, domain tips"
+      "source": "https://www.vde.com/tar-niederspannung"
     },
     {
       "id": "listed-building",
@@ -37,7 +37,7 @@
         "equals": true
       },
       "text": "The building is listed. Roof and facade work usually needs a permit from the heritage authority before planning goes further.",
-      "source": "General practice in Germany. Owner to confirm the wording."
+      "source": "https://mlw.baden-wuerttemberg.de/de/denkmalschutz/pv-und-denkmalschutz"
     },
     {
       "id": "not-the-owner",
@@ -51,7 +51,7 @@
         ]
       },
       "text": "The customer is not the owner. The owner's written consent is needed before an offer.",
-      "source": "General practice. Owner to confirm the wording."
+      "source": "https://www.gesetze-im-internet.de/bgb/__554.html"
     },
     {
       "id": "main-fuse-unknown",
@@ -61,7 +61,7 @@
         "no_usable_photo": "house_connection"
       },
       "text": "No usable photo of the house connection box and main fuse. The fuse rating is needed for a heat pump or wallbox.",
-      "source": "Reonic track brief, domain tips"
+      "source": "https://www.allgaeunetz.com/download/2019-10_vortrag-din-vde-4100.pdf"
     },
     {
       "id": "new-tank-needed",
@@ -86,7 +86,7 @@
         ]
       },
       "text": "There is no hot water tank. A heat pump usually needs a new tank.",
-      "source": "Reonic track brief, domain tips"
+      "source": "https://www.gesetze-im-internet.de/geg/__82.html"
     },
     {
       "id": "neighbour-distance",
@@ -97,7 +97,7 @@
         "below": 5
       },
       "text": "The outdoor unit would be less than 5 m from a neighbour. Check noise limits for this location.",
-      "source": "Reonic track brief, domain tips"
+      "source": "https://www.umweltbundesamt.de/publikationen/ermittlung-der-gerauschemissionen-moglichkeiten-zur"
     },
     {
       "id": "statement-contradicted",
@@ -118,7 +118,7 @@
         "exists": true
       },
       "text": "Obstacles on the roof reduce usable area and add shade: {values}.",
-      "source": "Reonic track brief, domain tips"
+      "source": "https://www.baunormenlexikon.de/norm/vdi-6012-blatt-1-4/99713b92-18ea-4e9d-82d0-c7684f7418cf"
     },
     {
       "id": "existing-systems",
@@ -129,7 +129,7 @@
         "exists": true
       },
       "text": "An existing system is present and changes the plan: {values}.",
-      "source": "Reonic track brief, domain tips"
+      "source": "https://www.gesetze-im-internet.de/enwg_2005/__14a.html"
     },
     {
       "id": "photo-quality",
@@ -139,7 +139,7 @@
         "unusable_photo": true
       },
       "text": "These photos are blurred or unusable and were not used as evidence: {files}.",
-      "source": "pipeline"
+      "source": "https://www.baunormenlexikon.de/norm/din-18202/d077bf69-de3c-4c23-a50b-c82de4795fcd"
     }
   ]
 }

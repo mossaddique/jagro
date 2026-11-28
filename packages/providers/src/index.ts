@@ -33,13 +33,31 @@ export function countModelCall(n = 1): void {
   usage.model_calls += n;
 }
 
+/** Records one outside search call made to Tavily. */
+export function countSearchCall(n = 1): void {
+  usage.search_calls += n;
+}
+
+/** Resets usage counters (useful for unit tests). */
+export function resetUsage(): void {
+  usage.model_calls = 0;
+  usage.search_calls = 0;
+  usage.cache_hits = 0;
+}
+
 /** Reads KEY=value lines from .env into the environment, without overriding what is set. */
 export function loadEnv(): void {
   const file = join(ROOT, ".env");
   if (!existsSync(file)) return;
   for (const line of readFileSync(file, "utf8").split("\n")) {
     const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
-    if (m && m[2] && process.env[m[1]] === undefined) process.env[m[1]] = m[2];
+    if (m && m[2] !== undefined && process.env[m[1]] === undefined) {
+      let val = m[2].trim();
+      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+        val = val.slice(1, -1);
+      }
+      process.env[m[1]] = val;
+    }
   }
 }
 
@@ -157,3 +175,4 @@ export async function askTools(stage: Stage, cacheKey: unknown, cacheDir: string
 export * from "./vonage.ts";
 export { gradiumStatus, beforeYouLeaveSpeech, synthesizeSpeech } from "./gradium.ts";
 export * from "./clickhouse.ts";
+export { tavilyStatus, lookupRuleSource, type TavilyStatus, type RuleSourceResult, type TavilyItem } from "./tavily.ts";

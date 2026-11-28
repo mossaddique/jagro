@@ -6,13 +6,19 @@
  *   jagro correct --in <file> --item <id> --value <json> --out <file>
  *   jagro report --in <file> --out <file.html>
  *   jagro eval --visits <dir> [--out <file>]
+ *   jagro rule-sources [--rules <file>] [--cache-dir <dir>]
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { fill } from "../../pipeline/src/fill.ts";
 import { report } from "../../pipeline/src/report.ts";
 import { score } from "../../pipeline/src/score.ts";
 import type { Filled } from "../../pipeline/src/types.ts";
+import { getUsage } from "../../providers/src/index.ts";
+import { updateRuleSources } from "./ruleSources.ts";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 
 function args(argv: string[]): Record<string, string | true> {
   const out: Record<string, string | true> = {};
@@ -61,8 +67,18 @@ async function main(): Promise<void> {
     const s = await score(need(a, "visits"));
     if (typeof a.out === "string") write(a.out, JSON.stringify(s, null, 2));
     console.log(JSON.stringify({ ...s, failures: s.failures.length }, null, 2));
+  } else if (command === "rule-sources") {
+    const rulesPath = typeof a.rules === "string" ? resolve(a.rules) : resolve(ROOT, "config", "rules.json");
+    const cacheDir = typeof a["cache-dir"] === "string" ? resolve(a["cache-dir"]) : resolve(ROOT, ".cache", "tavily");
+    const res = await updateRuleSources(rulesPath, cacheDir);
+    const usage = getUsage();
+    console.log(`Updated ${res.updated} rule sources (${res.skipped} already had URLs, ${res.total} total). Outside search calls: ${usage.search_calls}, cache hits: ${usage.cache_hits}.`);
+    if (res.errors.length > 0) {
+      for (const err of res.errors) console.error(`Error: ${err}`);
+      process.exit(1);
+    }
   } else {
-    console.log("Commands: fill, correct, report, eval. See docs/PRODUCT_SPEC.md.");
+    console.log("Commands: fill, correct, report, eval, rule-sources. See docs/PRODUCT_SPEC.md.");
     process.exit(command ? 1 : 0);
   }
 }
