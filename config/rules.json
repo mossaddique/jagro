@@ -26,7 +26,7 @@
         "from": "photo"
       },
       "text": "The meter cabinet looks outdated. It may have to be replaced before solar or a heat pump can be connected.",
-      "source": "https://dymbol.de/vde-ar-n-4100-tab.html"
+      "source": "https://www.vde.com/tar-niederspannung"
     },
     {
       "id": "listed-building",
@@ -51,7 +51,7 @@
         ]
       },
       "text": "The customer is not the owner. The owner's written consent is needed before an offer.",
-      "source": "https://www.vdwe.de/2023/08/04/photovoltaikanlagen-entzweien-eigentuemergemeinschaften"
+      "source": "https://www.gesetze-im-internet.de/bgb/__554.html"
     },
     {
       "id": "main-fuse-unknown",
@@ -86,7 +86,7 @@
         ]
       },
       "text": "There is no hot water tank. A heat pump usually needs a new tank.",
-      "source": "https://immovance.de/raumweise-heizlastberechnung-din-en-12831"
+      "source": "https://www.gesetze-im-internet.de/geg/__82.html"
     },
     {
       "id": "neighbour-distance",
@@ -97,7 +97,7 @@
         "below": 5
       },
       "text": "The outdoor unit would be less than 5 m from a neighbour. Check noise limits for this location.",
-      "source": "https://1komma5.com/de/waermepumpe/abstand-zum-nachbar"
+      "source": "https://www.umweltbundesamt.de/publikationen/ermittlung-der-gerauschemissionen-moglichkeiten-zur"
     },
     {
       "id": "statement-contradicted",
@@ -107,7 +107,7 @@
         "each_conflict": true
       },
       "text": "What the owner said and what the photos show disagree on \"{title}\". See the item for both sources.",
-      "source": "https://www.weka.de/energie/ablauf-energieaudit-nach-din-en-16247"
+      "source": "pipeline"
     },
     {
       "id": "roof-obstacles",
@@ -129,7 +129,7 @@
         "exists": true
       },
       "text": "An existing system is present and changes the plan: {values}.",
-      "source": "https://www.rheinpower.de/strom/steuerbare-verbrauchseinrichtungen"
+      "source": "https://www.gesetze-im-internet.de/enwg_2005/__14a.html"
     },
     {
       "id": "photo-quality",
@@ -139,7 +139,7 @@
         "unusable_photo": true
       },
       "text": "These photos are blurred or unusable and were not used as evidence: {files}.",
-      "source": "https://www.weka.de/architekten-ingenieure/masskontrolle-nach-din-18202"
+      "source": "https://www.baunormenlexikon.de/norm/din-18202/d077bf69-de3c-4c23-a50b-c82de4795fcd"
     }
   ]
 }

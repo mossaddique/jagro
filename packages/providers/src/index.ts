@@ -41,24 +41,17 @@ export function resetUsage(): void {
 }
 
 /** Reads KEY=value lines from .env into the environment, without overriding what is set. */
-export function loadEnv(customFile?: string): void {
-  const candidates = [
-    customFile,
-    join(ROOT, ".env"),
-    "/Users/mossaddiqueahsan/jagro/.env",
-  ].filter(Boolean) as string[];
-
-  for (const file of candidates) {
-    if (!existsSync(file)) continue;
-    for (const line of readFileSync(file, "utf8").split("\n")) {
-      const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
-      if (m && m[2] !== undefined && process.env[m[1]] === undefined) {
-        let val = m[2].trim();
-        if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
-          val = val.slice(1, -1);
-        }
-        process.env[m[1]] = val;
+export function loadEnv(): void {
+  const file = join(ROOT, ".env");
+  if (!existsSync(file)) return;
+  for (const line of readFileSync(file, "utf8").split("\n")) {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
+    if (m && m[2] !== undefined && process.env[m[1]] === undefined) {
+      let val = m[2].trim();
+      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+        val = val.slice(1, -1);
       }
+      process.env[m[1]] = val;
     }
   }
 }
