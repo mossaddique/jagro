@@ -4,8 +4,10 @@
  * packages/providers, validates what comes back, and writes its output into the visit
  * folder, where it doubles as the cache.
  */
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ask, askTools, config, endpointFor, type Part as MsgPart } from "../../providers/src/index.ts";
@@ -15,6 +17,8 @@ import type { Checklist, Evidence, FilledItem, Observations, Transcript, Transcr
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const CATEGORIES = ["roof", "roof_tile", "meter_cabinet", "house_connection", "heating_system", "heat_pump_location", "heat_pump_indoor", "solar_thermal", "existing_systems", "scaffolding", "access", "other"];
 const MIME: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", heic: "image/heic" };
+const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
+const PHOTO_NUM_KEYS = new Set(["main_fuse_rating_a", "distance_to_neighbour_m", "meter_count"]);
 
 /** Reads the instruction and the response schema out of a file in prompts/. */
 export function loadPrompt(name: string): { instruction: string; schema: object } {
@@ -24,12 +28,35 @@ export function loadPrompt(name: string): { instruction: string; schema: object 
   return { instruction, schema: block ? JSON.parse(block[1]) : { type: "object" } };
 }
 
+/** Encodes a photo as a data URI, downscaling huge photos or HEIC files with sips when available. */
 function dataUri(file: string): string {
   const ext = file.split(".").pop()!.toLowerCase();
+  const size = statSync(file).size;
+  if ((ext === "heic" || size > MAX_IMAGE_BYTES) && existsSync("/usr/bin/sips")) {
+    const tmpDir = join(tmpdir(), "jagro-img");
+    mkdirSync(tmpDir, { recursive: true });
+    const out = join(tmpDir, `${createHash("sha256").update(file).digest("hex").slice(0, 16)}.jpg`);
+    try {
+      execFileSync("/usr/bin/sips", ["-s", "format", "jpeg", "-Z", "1600", file, "--out", out], { stdio: "ignore" });
+      const buf = readFileSync(out);
+      rmSync(out, { force: true });
+      return `data:image/jpeg;base64,${buf.toString("base64")}`;
+    } catch {
+      rmSync(out, { force: true });
+    }
+  }
   return `data:${MIME[ext] ?? "image/jpeg"};base64,${readFileSync(file).toString("base64")}`;
 }
 
 const sha = (buf: Buffer | string) => createHash("sha256").update(buf).digest("hex");
+
+function normalizeObservationValue(fact: string, value: unknown): unknown {
+  if (typeof value === "string" && PHOTO_NUM_KEYS.has(fact)) {
+    const n = Number(value.replace(/[^\d.-]/g, ""));
+    if (value.trim() && Number.isFinite(n)) return n;
+  }
+  return value;
+}
 
 /** Stage 1. Reads one photo and writes `<name>.observations.json` beside it. */
 export async function perceive(visitDir: string, file: string): Promise<Observations> {
@@ -39,8 +66,8 @@ export async function perceive(visitDir: string, file: string): Promise<Observat
   const clean: Observations = {
     category: CATEGORIES.includes(String(raw.category)) ? String(raw.category) : "other",
     observations: (Array.isArray(raw.observations) ? raw.observations : [])
-      .filter((o) => o && typeof o.fact === "string" && o.value !== undefined)
-      .map((o) => ({ fact: o.fact, value: o.value, confidence: typeof o.confidence === "number" ? Math.max(0, Math.min(1, o.confidence)) : 0.5 })),
+      .filter((o) => o && typeof o.fact === "string" && o.value !== undefined && String(o.value).trim() !== "")
+      .map((o) => ({ fact: o.fact, value: normalizeObservationValue(o.fact, o.value), confidence: typeof o.confidence === "number" ? Math.max(0, Math.min(1, o.confidence)) : 0.5 })),
     quality: { blur: Boolean(raw.quality?.blur), usable: raw.quality?.usable !== false },
   };
   writeFileSync(path.replace(/\.[^.]+$/, ".observations.json"), JSON.stringify(clean, null, 2));
@@ -48,7 +75,7 @@ export async function perceive(visitDir: string, file: string): Promise<Observat
 }
 
 /** Concrete site, equipment and checklist terms. Everyday words (year, month, car, own, soon) are left out so small talk is dropped. */
-const DOMAIN_TERM = /\b(roof(?:s|top|ing|er)?|tile(?:s|d)?|pantile\w*|beaver[- ]tail\w*|frankfurt|slate\w*|asbestos|eternit|corrugat\w*|fibre[- ]cement|fiber[- ]cement|pitch|rafter\w*|dormer\w*|meter\s*(?:cabinet\w*|box\w*|number\w*|slot\w*|location\w*|merge\w*|change\w*|reading\w*)|(?:active|second|only|separate|main)\s+meter\w*|spinning\s+disc|cabinet\w*|fuse(?:\s*box|\w*)|breaker\w*|mcb|rcd|(?:main|house|service)\s+connection|1\.8\.0|2\.8\.0|1\s+[A-Z]\s+[A-Z]\s+[A-Z]|photovolta\w*|pv|solar(?:\s+thermal|\s+panel\w*|\s+module\w*|\s+collector\w*|\s+tank\w*|\s+on)?|balcony\s+(?:module\w*|solar|power)|batter(?:y|ies)|wallbox\w*|ev\s+charger\w*|(?:want|after|like|only|just|interested\s+in|looking\s+at|thinking\s+about)\b[^.?!]{0,35}\bheat\s*pump\w*|boiler\w*|(?:gas|oil|pellet|wood|underfloor)\s+heating|instant(?:aneous)?\s+(?:water\s+)?heater\w*|hot\s+water|(?:water|buffer|storage|hybrid|oil)\s+tank\w*|cylinder\w*|radiator\w*|underfloor|listed(?:\s+building)?|heritage|monument|conservation\s+area|denkmal\w*|owner(?:-occupier|ship)?|landlord\w*|tenant\w*|primary\s+residence|we\s+rent|rented|scaffold(?:ing|s|er\w*)?|neighbou?r(?:'s|s'|ing|s)?|narrow\w*|tight\s+spot|passage\w*|doorway\w*|(?:stair\w*|door|ceiling|beam)\b[^.?!]{0,40}\b(?:wide|width|high|height|lowest|centimet\w*|cm)|kwp|kilowatt[- ]peak|14\s*a|paragraph\s+fourteen|enwg|module\s+(?:[12]|one|two)|eebus|relay|energy\s+manag\w*|date\s+of\s+birth|single[- ]family|multi[- ]family|semi[- ]detached|mid[- ]terrace\w*|terraced\s+house|detached\s+house|as\s+soon\s+as\s+possible|asap|(?:two|three|four|six|twelve|\d+)\s*(?:to|-|or|,)\s*(?:three|five|six|twelve|\d+)\s*months|dach\w*|zähler\w*|wärmepumpe\w*|speicher\w*)\b/i;
+const DOMAIN_TERM = /\b(roof(?:s|top|ing|er)?|tile(?:s|d)?|pantile\w*|beaver[- ]tail\w*|frankfurt|slate\w*|asbestos|eternit|corrugat\w*|fibre[- ]cement|fiber[- ]cement|pitch|degrees|rafter\w*|dormer\w*|meter\s*(?:cabinet\w*|box\w*|number\w*|slot\w*|location\w*|merge\w*|change\w*|reading\w*)|(?:active|second|only|separate|main)\s+meter\w*|spinning\s+disc|cabinet\w*|fuse(?:\s*box|\w*)|breaker\w*|mcb|rcd|(?:main|house|service)\s+connection|1\.8\.0|2\.8\.0|(?:1|one)\s+[A-Z]\s+[A-Z]\s+[A-Z]|photovolta\w*|pv|solar(?:\s+thermal|\s+panel\w*|\s+module\w*|\s+collector\w*|\s+tank\w*|\s+on)?|balcony\s+(?:module\w*|solar|power)|batter(?:y|ies)|wallbox\w*|ev\s+charger\w*|(?:want|after|like|only|just|interested\s+in|looking\s+at|thinking\s+about)\b[^.?!]{0,35}\bheat\s*pump\w*|boiler\w*|(?:gas|oil|pellet|wood|underfloor)\s+heating|instant(?:aneous)?\s+(?:water\s+)?heater\w*|hot\s+water|(?:water|buffer|storage|hybrid|oil)\s+tank\w*|cylinder\w*|radiator\w*|underfloor|listed(?:\s+building)?|heritage|monument|conservation\s+area|denkmal\w*|owner(?:-occupier|ship)?|landlord\w*|tenant\w*|primary\s+residence|we\s+rent|rented|scaffold(?:ing|s|er\w*)?|neighbou?r(?:'s|s'|ing|s)?|narrow\w*|tight\s+spot|passage\w*|doorway\w*|(?:stair\w*|door|ceiling|beam)\b[^.?!]{0,40}\b(?:wide|width|high|height|lowest|centimet\w*|cm)|kwp|kilowatt[- ]peak|14\s*a|paragraph\s+fourteen|enwg|module\s+(?:[12]|one|two)|eebus|relay|energy\s+manag\w*|date\s+of\s+birth|single[- ]family|multi[- ]family|semi[- ]detached|mid[- ]terrace\w*|terraced\s+house|detached\s+house|as\s+soon\s+as\s+possible|asap|(?:(?:two|three|four|five|six|twelve|\d+)(?:\s*(?:to|-|or|,)\s*|\s+)){1,3}(?:three|four|five|six|twelve|\d+)\s*months|dach\w*|zähler\w*|wärmepumpe\w*|speicher\w*)\b/i;
 
 /** Questions whose direct answer on the next line may carry a fact without repeating a domain noun. */
 const DOMAIN_QUESTION = /\b(own\s+the\s+(?:house|building|place|property)|are\s+you\s+the\s+owner|do\s+you\s+own|when\s+(?:would\s+you\s+like|should\s+(?:we|this|the\s+project)|do\s+we\s+install|you'd\s+be\s+ready)|ready\s+to\s+install|carried\s+out|timeframe|timeline|what\s+are\s+you\s+after|what\s+would\s+you\s+like|thinking\s+about\s+pv|heat\s+water|get\s+hot\s+water|hot\s+water\s+(?:made|supplied|done)|competing\s+offer|another\s+offer|other\s+offer|anything\s+else\s+i\s+should\s+know|date\s+of\s+birth|how\s+far\s+is\s+(?:it\s+to\s+)?the\s+neighbou?r)/i;
@@ -79,8 +106,48 @@ async function listenWhole(visitDir: string, transcript: Transcript, idx: number
   return Array.isArray(raw.facts) ? raw.facts : [];
 }
 
-const YES_NO = new Set(["listed_building", "scaffolding_possible"]);
+const YES_NO = new Set(["listed_building", "scaffolding_possible", "smart_energy_management", "competing_offer", "meters_merge", "meter_change", "existing_pv"]);
 const LISTS: Record<string, string> = { interest: "interests", hot_water: "hot_water" };
+const LIST_KEYS = new Set(["interests", "hot_water"]);
+const KNOWN_FACTS = new Set([
+  "roof_covering", "roof_obstacle", "roof_pitch", "cabinet_backing", "fuse_type", "free_space",
+  "main_fuse_rating_a", "meter_number", "meter_reading_kwh", "meter_count", "distance_to_neighbour_m",
+  "existing_system", "heating_type", "hot_water", "property_type", "nameplate_text",
+  "interests", "ownership", "listed_building", "timing", "meter_cabinet_state", "meter_location",
+  "meters_merge", "meter_change", "existing_pv", "scaffolding_possible", "desired_kwp",
+  "smart_energy_management", "competing_offer", "enwg_14a_option", "control_box_connection",
+  "passage_dimensions", "customer_dob", "note",
+  "meter_cabinet_outdated", "has_solar_thermal",
+]);
+
+function normalizeFactValue(key: string, value: unknown): unknown {
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (YES_NO.has(key)) {
+      if (/^(yes|true)$/i.test(trimmed)) return true;
+      if (/^(no|false)$/i.test(trimmed)) return false;
+    }
+    if (key === "distance_to_neighbour_m") {
+      const n = Number(trimmed.replace(/[^\d.-]/g, ""));
+      if (trimmed && Number.isFinite(n)) return n;
+    }
+    if (key === "desired_kwp") {
+      if (/whole\s+roof|full\s+roof|as\s+much\s+as\s+possible/i.test(trimmed)) return "as much as possible";
+      if (!/^(<\s*5|5-7|7-10|10-15)\b/i.test(trimmed)) {
+        const nums = [...trimmed.matchAll(/\d+(?:\.\d+)?/g)].map((m) => Number(m[0])).filter(Number.isFinite);
+        if (nums.length > 0) {
+          const avg = nums.reduce((a, b) => a + b, 0) / nums.length;
+          if (avg < 5) return "< 5 kWp";
+          if (avg <= 7) return "5-7 kWp";
+          if (avg < 10) return "7-10 kWp";
+          if (avg <= 15) return "10-15 kWp";
+        }
+      }
+    }
+    if (LIST_KEYS.has(key)) return trimmed.split(",").map((v) => v.trim().toLowerCase()).filter(Boolean);
+  }
+  return value;
+}
 
 /**
  * One small tool call per question and answer pair. The style for the small local model
@@ -122,7 +189,12 @@ export async function listen(visitDir: string, transcript: Transcript): Promise<
   const facts = all.filter((f) => {
     const seg = transcript.segments[f?.segment as number];
     return f && typeof f.key === "string" && typeof f.quote === "string" && f.quote.trim() && seg && seg.text.toLowerCase().includes(f.quote.toLowerCase());
-  }).map((f) => ({ ...f, confidence: typeof f.confidence === "number" ? f.confidence : 0.5, hedged: Boolean(f.hedged) }));
+  }).map((f) => ({
+    ...f,
+    value: normalizeFactValue(f.key, f.value),
+    confidence: typeof f.confidence === "number" ? Math.max(0, Math.min(1, f.confidence)) : 0.5,
+    hedged: Boolean(f.hedged),
+  }));
   const out = { facts, dropped: all.length - facts.length, sent: idx.length };
   writeFileSync(join(visitDir, "facts.json"), JSON.stringify(out, null, 2));
   return out;
@@ -136,14 +208,50 @@ export type TemplateMapping = {
 /** Stage 0. Maps a template's items to the fact vocabulary, once, and writes `checklist.mapping.json`. */
 export async function mapTemplate(visitDir: string, checklist: Checklist): Promise<TemplateMapping> {
   const { instruction } = loadPrompt("map_template");
-  const vocab = `${loadPrompt("perceive").instruction}\n\n${loadPrompt("listen").instruction}`;
+  const derivedVocab = "Derived facts (derived from observations and transcript):\n- `meter_cabinet_outdated` (\"true\" or \"false\")\n- `has_solar_thermal` (\"true\" or \"false\")";
+  const vocab = `${loadPrompt("perceive").instruction}\n\n${loadPrompt("listen").instruction}\n\n${derivedVocab}`;
   const items = checklist.blocks.flatMap((b) => b.segments.flatMap((s) => s.items)).filter((i) => FILLABLE.has(i.type) && i.parts?.length)
     .map((i) => ({ id: i.id, type: i.type, title: i.title, parts: i.parts!.map((p) => ({ id: p.id, label: partLabel(p) })) }));
-  const schema = { type: "object", required: ["choices", "slots"], properties: { choices: { type: "array" }, slots: { type: "array" } } };
-  const raw = (await ask("map", sha(JSON.stringify(items)), join(visitDir, ".cache"), instruction, [{ type: "text", text: `Fact vocabulary:\n${vocab}\n\nChecklist items:\n${JSON.stringify(items)}` }], schema)) as Partial<TemplateMapping>;
+  const schema = {
+    type: "object",
+    required: ["choices", "slots"],
+    properties: {
+      choices: {
+        type: "array",
+        items: {
+          type: "object",
+          required: ["item", "fact", "parts"],
+          properties: {
+            item: { type: "string" },
+            fact: { type: "string" },
+            parts: {
+              type: "array",
+              items: {
+                type: "object",
+                required: ["part", "when"],
+                properties: { part: { type: "string" }, when: { type: "array", items: { type: "string" } } },
+              },
+            },
+          },
+        },
+      },
+      slots: {
+        type: "array",
+        items: {
+          type: "object",
+          required: ["item", "part", "category"],
+          properties: { item: { type: "string" }, part: { type: "string" }, category: { type: "string" } },
+        },
+      },
+    },
+  };
+  const raw = (await ask("map", sha(JSON.stringify({ items, vocab })), join(visitDir, ".cache"), instruction, [{ type: "text", text: `Fact vocabulary:\n${vocab}\n\nChecklist items:\n${JSON.stringify(items)}` }], schema)) as Partial<TemplateMapping>;
   const ids = new Map(items.map((i) => [i.id, new Set(i.parts.map((p) => p.id))]));
   const clean: TemplateMapping = {
-    choices: (raw.choices ?? []).filter((c) => c && ids.has(c.item)).map((c) => ({ item: c.item, fact: c.fact || null, parts: (c.parts ?? []).filter((p) => ids.get(c.item)!.has(p.part) && Array.isArray(p.when)) })),
+    choices: (raw.choices ?? []).filter((c) => c && ids.has(c.item)).map((c) => {
+      const factKey = typeof c.fact === "string" ? c.fact.trim() : "";
+      return { item: c.item, fact: KNOWN_FACTS.has(factKey) ? factKey : null, parts: (c.parts ?? []).filter((p) => ids.get(c.item)!.has(p.part) && Array.isArray(p.when)) };
+    }),
     slots: (raw.slots ?? []).filter((s) => s && ids.get(s.item)?.has(s.part)).map((s) => ({ item: s.item, part: s.part, category: CATEGORIES.includes(String(s.category)) ? s.category : null })),
   };
   writeFileSync(join(visitDir, "checklist.mapping.json"), JSON.stringify(clean, null, 2));
@@ -163,10 +271,19 @@ export async function verify(visitDir: string, items: Record<string, FilledItem>
   const { instruction, schema } = loadPrompt("verify");
   const check = Object.entries(items).filter(([, i]) => (i.status === "filled" || i.status === "conflict") && i.type !== "Image" && !i.evidence.some((e) => e.type === "human"));
   if (check.length === 0) return 0;
+  const transcriptPath = join(visitDir, "transcript.json");
+  const transcript = existsSync(transcriptPath) ? (JSON.parse(readFileSync(transcriptPath, "utf8")) as Transcript) : null;
   const photos = [...new Set(check.flatMap(([, i]) => i.evidence.filter((e): e is Extract<Evidence, { type: "photo" }> => e.type === "photo").map((e) => e.ref)))]
     .filter((f) => existsSync(join(visitDir, "photos", f))).slice(0, config().verify_max_photos);
   const text = check.map(([id, i]) => {
-    const ev = i.evidence.map((e) => (e.type === "photo" ? `photo ${e.ref}` : e.type === "transcript" ? `said: "${e.quote}"` : "")).filter(Boolean).join("; ");
+    const ev = i.evidence.map((e) => {
+      if (e.type === "photo") return `photo ${e.ref}`;
+      if (e.type === "transcript") {
+        const prev = e.segment > 0 ? transcript?.segments[e.segment - 1]?.text : undefined;
+        return `said: "${e.quote}"${prev ? ` (in reply to "${prev}")` : ""}`;
+      }
+      return "";
+    }).filter(Boolean).join("; ");
     return `item ${id} | ${i.title} | proposed: ${JSON.stringify(i.value)} | evidence: ${ev}`;
   }).join("\n");
   const parts: MsgPart[] = [{ type: "text", text: `Photos attached in this order: ${photos.join(", ") || "none"}\n\n${text}` }, ...photos.map((f) => ({ type: "image_url", image_url: { url: dataUri(join(visitDir, "photos", f)) } }) as MsgPart)];

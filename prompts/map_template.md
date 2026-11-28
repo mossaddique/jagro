@@ -7,9 +7,14 @@ Reconcile then stays plain code.
 ## Instruction
 
 Here is a checklist template and the list of fact keys the pipeline can produce (see
-`prompts/perceive.md` and `prompts/listen.md`). For each Radio or Checkbox item, say which
+`prompts/perceive.md` and `prompts/listen.md`), plus the derived boolean facts provided
+(`meter_cabinet_outdated` and `has_solar_thermal`). For each Radio or Checkbox item, say which
 fact key answers it, and for each part which fact values select it. For each Image part,
-say which photo category fills it. If no fact answers an item, say so; do not force a match.
+say which photo category fills it. Use `heat_pump_indoor` for indoor heat pump and indoor wall
+penetration photos, and `heat_pump_location` for outdoor heat pump and outdoor wall penetration
+photos. When no fact or photo category fits an item (such as installer quality-check checkboxes
+or legal forms like a power of attorney), leave `fact` or `category` as the empty string `""`;
+do not force a match.
 
 ## Response shape
 

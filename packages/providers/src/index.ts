@@ -5,7 +5,7 @@
  * llama.cpp server on this machine in local mode.
  */
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Usage } from "../../pipeline/src/types.ts";
@@ -102,6 +102,11 @@ function save(file: string, value: unknown): void {
   writeFileSync(file, JSON.stringify(value, null, 2));
 }
 
+function logCall(cacheDir: string, entry: Record<string, unknown>): void {
+  mkdirSync(cacheDir, { recursive: true });
+  appendFileSync(join(cacheDir, "calls.jsonl"), JSON.stringify({ ts: new Date().toISOString(), ...entry }) + "\n");
+}
+
 /**
  * One structured chat call for a stage, at most once per distinct `cacheKey`. The result
  * is stored under `cacheDir`. Throws a plain message when the stage cannot call out.
@@ -116,6 +121,7 @@ export async function ask(stage: Stage, cacheKey: unknown, cacheDir: string, sys
     messages: [{ role: "system", content: system }, { role: "user", content: parts }],
     response_format: { type: "json_schema", json_schema: { name: stage, schema, strict: false } },
   }));
+  logCall(cacheDir, { stage, model: ep.model, system, prompt: parts.map((p) => (p.type === "text" ? p.text : "[image]")) });
   const content = data.choices?.[0]?.message?.content;
   if (!content) throw new Error(`The ${stage} call returned no content.`);
   let parsed: unknown;
@@ -133,6 +139,7 @@ export async function askTools(stage: Stage, cacheKey: unknown, cacheDir: string
   if (hit !== undefined) return hit as ToolCall[];
   if (!ep.ok) throw new Error(ep.reason);
   const data = await post(stage, ep, JSON.stringify({ model: ep.model, temperature: 0, messages: [{ role: "system", content: system }, { role: "user", content: user }], tools, tool_choice: "required" }));
+  logCall(cacheDir, { stage, model: ep.model, system, prompt: user });
   const calls: ToolCall[] = (data.choices?.[0]?.message?.tool_calls ?? []).map((c) => {
     let args: unknown = c.function.arguments;
     if (typeof args === "string") { try { args = JSON.parse(args); } catch { args = {}; } }

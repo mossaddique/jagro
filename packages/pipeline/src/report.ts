@@ -4,7 +4,7 @@
  * the flags. No script, no outside request.
  */
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { dirname, isAbsolute, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Evidence, Filled, FilledItem } from "./types.ts";
 
@@ -48,7 +48,7 @@ function row(id: string, item: FilledItem, visitDir: string, outDir: string): st
 /** Builds the page. `outDir` is where the file will be written, so photo links resolve. */
 export function report(filled: Filled, outDir: string): string {
   const tokens = readFileSync(join(ROOT, "design", "tokens.css"), "utf8");
-  const visitDir = join(ROOT, filled.visit);
+  const visitDir = isAbsolute(filled.visit) ? filled.visit : join(ROOT, filled.visit);
   const all = filled.order.map((id) => [id, filled.items[id]] as const);
   const open = all.filter(([, i]) => i.status !== "filled" && i.type !== "Signature");
   const count = (st: string) => all.filter(([, i]) => i.status === st).length;

@@ -177,8 +177,9 @@ export function reconcile(visit: Visit, mapping: Mapping, overrides: Record<stri
   walk(visit.checklist, (item) => {
     let out: FilledItem;
     const own = template?.choices.find((c) => c.item === item.id && c.fact);
+    const rangeFallback = own ? mapping.choices.find((c) => c.fact === own.fact && c.ranges)?.ranges : undefined;
     const choice: Choice | undefined = own
-      ? { id: `template:${own.fact}`, titles: [], types: [item.type], fact: own.fact as string, map: own.parts.map((p) => ({ when: p.when.map(lower), part: [], partId: p.part })) }
+      ? { id: `template:${own.fact}`, titles: [], types: [item.type], fact: own.fact as string, ...(rangeFallback ? { ranges: rangeFallback } : {}), map: own.parts.map((p) => ({ when: p.when.map(lower), part: [], partId: p.part })) }
       : mapping.choices.find((c) => c.types.includes(item.type) && titleHas(item.title, c.titles));
     if (item.type === "Signature") out = { ...base(item), value: null, status: "needs human", evidence: [], reason: "A person signs." };
     else if (item.type === "Image") out = answerImage(item, visit.photos, mapping, taken, template);

@@ -534,6 +534,335 @@
           ]
         }
       ]
+    },
+    {
+      "id": "desired_kwp",
+      "titles": [
+        "desired system size",
+        "kwp"
+      ],
+      "types": [
+        "Radio"
+      ],
+      "fact": "desired_kwp",
+      "map": [
+        {
+          "when": [
+            "as much as possible",
+            "whole roof",
+            "full roof"
+          ],
+          "part": [
+            "as much as possible"
+          ]
+        },
+        {
+          "when": [
+            "< 5",
+            "under 5"
+          ],
+          "part": [
+            "< 5"
+          ]
+        },
+        {
+          "when": [
+            "5-7"
+          ],
+          "part": [
+            "5-7"
+          ]
+        },
+        {
+          "when": [
+            "7-10"
+          ],
+          "part": [
+            "7-10"
+          ]
+        },
+        {
+          "when": [
+            "10-15"
+          ],
+          "part": [
+            "10-15"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "smart_energy_management",
+      "titles": [
+        "smart energy management"
+      ],
+      "types": [
+        "Radio"
+      ],
+      "fact": "smart_energy_management",
+      "map": [
+        {
+          "when": [
+            "true",
+            "yes"
+          ],
+          "part": [
+            "yes"
+          ]
+        },
+        {
+          "when": [
+            "false",
+            "no"
+          ],
+          "part": [
+            "no"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "competing_offer",
+      "titles": [
+        "competing offer"
+      ],
+      "types": [
+        "Radio"
+      ],
+      "fact": "competing_offer",
+      "map": [
+        {
+          "when": [
+            "true",
+            "yes"
+          ],
+          "part": [
+            "yes"
+          ]
+        },
+        {
+          "when": [
+            "false",
+            "no"
+          ],
+          "part": [
+            "no"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "enwg_14a_option",
+      "titles": [
+        "reduced grid fees",
+        "14a"
+      ],
+      "types": [
+        "Radio"
+      ],
+      "fact": "enwg_14a_option",
+      "map": [
+        {
+          "when": [
+            "module 1"
+          ],
+          "part": [
+            "module 1"
+          ]
+        },
+        {
+          "when": [
+            "module 2"
+          ],
+          "part": [
+            "module 2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "control_box_connection",
+      "titles": [
+        "control box"
+      ],
+      "types": [
+        "Radio"
+      ],
+      "fact": "control_box_connection",
+      "map": [
+        {
+          "when": [
+            "eebus"
+          ],
+          "part": [
+            "eebus"
+          ]
+        },
+        {
+          "when": [
+            "relay"
+          ],
+          "part": [
+            "relay"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "existing_pv",
+      "titles": [
+        "existing pv"
+      ],
+      "types": [
+        "Radio"
+      ],
+      "fact": "existing_pv",
+      "map": [
+        {
+          "when": [
+            "true",
+            "yes"
+          ],
+          "part": [
+            "yes"
+          ]
+        },
+        {
+          "when": [
+            "false",
+            "no"
+          ],
+          "part": [
+            "no"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "property_type",
+      "titles": [
+        "property type"
+      ],
+      "types": [
+        "Radio"
+      ],
+      "fact": "property_type",
+      "map": [
+        {
+          "when": [
+            "single-family",
+            "single family",
+            "detached",
+            "terraced"
+          ],
+          "part": [
+            "single-family"
+          ]
+        },
+        {
+          "when": [
+            "multi-family",
+            "multi family"
+          ],
+          "part": [
+            "multi-family"
+          ]
+        },
+        {
+          "when": [
+            "semi-detached",
+            "semi detached"
+          ],
+          "part": [
+            "semi-detached"
+          ]
+        },
+        {
+          "when": [
+            "apartment"
+          ],
+          "part": [
+            "apartment"
+          ]
+        },
+        {
+          "when": [
+            "barn"
+          ],
+          "part": [
+            "barn"
+          ]
+        },
+        {
+          "when": [
+            "garage"
+          ],
+          "part": [
+            "garage"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "meters_merge",
+      "titles": [
+        "meters need merging"
+      ],
+      "types": [
+        "Radio"
+      ],
+      "fact": "meters_merge",
+      "map": [
+        {
+          "when": [
+            "true",
+            "yes"
+          ],
+          "part": [
+            "yes"
+          ]
+        },
+        {
+          "when": [
+            "false",
+            "no"
+          ],
+          "part": [
+            "no"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "meter_change",
+      "titles": [
+        "meter change needed",
+        "apply for a meter"
+      ],
+      "types": [
+        "Radio"
+      ],
+      "fact": "meter_change",
+      "map": [
+        {
+          "when": [
+            "true",
+            "yes"
+          ],
+          "part": [
+            "yes"
+          ]
+        },
+        {
+          "when": [
+            "false",
+            "no"
+          ],
+          "part": [
+            "no"
+          ]
+        }
+      ]
     }
   ],
   "freetext": [
@@ -543,9 +872,46 @@
         "anything else",
         "notes",
         "remarks",
-        "other information"
+        "other information",
+        "other customer wishes",
+        "more information"
       ],
       "fact": "note"
+    },
+    {
+      "id": "roof_pitch",
+      "titles": [
+        "roof pitch"
+      ],
+      "fact": "roof_pitch"
+    },
+    {
+      "id": "meter_number",
+      "titles": [
+        "meter number"
+      ],
+      "fact": "meter_number"
+    },
+    {
+      "id": "meter_location",
+      "titles": [
+        "meter location"
+      ],
+      "fact": "meter_location"
+    },
+    {
+      "id": "passage_dimensions",
+      "titles": [
+        "narrowest and lowest passage"
+      ],
+      "fact": "passage_dimensions"
+    },
+    {
+      "id": "customer_dob",
+      "titles": [
+        "date of birth"
+      ],
+      "fact": "customer_dob"
     }
   ],
   "slots": [
