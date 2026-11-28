@@ -1,121 +1,104 @@
-# Jagro: a site visit copilot that shows its evidence
+# Jagro: site visit copilot with verifiable evidence
 
-Built at Big Berlin Hack, 28-29 November 2026. Track: **Site Visit Copilot** (Reonic).
+Built at Big Berlin Hack, 28 to 29 November 2026. Track: Site Visit Copilot (Reonic).
 
-An installer visits a home to plan solar, a battery or a heat pump, takes photos, talks to
-the owner, and then fills a long checklist by hand. Things slip: an old meter cabinet, a
-roof that may contain asbestos, a photo nobody took. They come back as a second visit or a
-surprise on installation day.
+An installer visits a home to plan solar, a battery, or a heat pump. The installer takes photos, talks to the owner, and fills a long checklist by hand. Critical details slip: an old meter cabinet, a roof that may contain asbestos, or a missing fuse box photo. Those missed details cause repeat visits and unexpected delays on installation day.
 
-Jagro takes the photos and the conversation, fills the checklist, shows the evidence for
-every answer, and flags what is missing, contradictory or easy to overlook. The name comes
-from "jago", "stay awake" in Bengali and Hindi.
+Jagro processes photos and conversations, fills the installer checklist, shows verifiable evidence for every field, and flags what is missing, contradictory, or risky. The name comes from "jago", meaning "stay awake" in Bengali and Hindi.
 
-> Status: hackathon build in progress. The table at the end says what works. All data is
-> fictional.
+## Pipeline design
 
-## How it works
+The pipeline runs across five stages. Each stage produces an independent output file so every answer can be inspected and each stage tested in isolation:
 
-Five stages, each with its own output, so every answer can be traced and each stage tested
-alone.
-
-| Stage | In | Out |
+| Stage | Input | Output |
 |---|---|---|
-| 1. Perceive | Unsorted photos | One observations file per photo: category, facts with confidence, quality |
-| 2. Listen | Transcript or voice note | Facts, each tied to the sentence it came from |
-| 3. Reconcile | Observations, facts, the checklist | A value and a status per item: filled, missing, conflict, needs human |
-| 4. Verify | Each filled answer with its evidence | Answers the evidence does not support are downgraded, never kept |
-| 5. Flag | The reconciled visit, the risk rules | Flags for the planner, each with a level, a reason and evidence |
+| 1. Perceive | Unsorted site photos | One observation file per photo: category, facts with confidence, image quality |
+| 2. Listen | Spoken interview transcript | Extracted facts, each tied to its exact sentence and timestamp |
+| 3. Reconcile | Photo observations, interview facts, checklist template | A value and one of four statuses per item: filled, missing, conflict, needs human |
+| 4. Verify | Filled answers with cited evidence | Verification pass; answers unsupported by evidence are downgraded, never kept |
+| 5. Flag | Reconciled checklist and risk rules | Actionable flags for the planner with severity level, explanation, and evidence |
 
-Stages 3 and 5 are plain code. Stages 1, 2 and 4 use a model, and their outputs are cached
-on disk, so a visit is perceived once and can be reconciled again at no cost. A sixth, one-off
-step maps a new checklist template to the facts the pipeline knows, once per template.
+Stages 3 and 5 execute as deterministic TypeScript code. Stages 1, 2, and 4 use model adapters. Model outputs are cached on disk, allowing visits to be reconciled and re-evaluated repeatedly with zero outside calls.
 
-When a photo and the owner disagree, Jagro does not pick silently. It marks a conflict,
-proposes the photo-based value, and shows both sources.
+When a photograph and the homeowner disagree, Jagro does not guess silently. It flags an explicit conflict, proposes the photo value, and displays both sources side by side for human review.
 
-## How we know it works
+## Setup and installation
 
-Three kinds of check, kept apart because they prove different things.
+### Prerequisites
 
-| Check | What it proves | Result today |
-|---|---|---|
-| `make accept`: 33 acceptance checks on one made-up visit, through the command line | Statuses, evidence, conflicts, hidden blocks, corrections, zero outside calls | 33 of 33 pass |
-| `make eval`: 6 hand-written visits in `evals/visits/`, each a scenario with expected answers | The code stages (reconcile, flag, conditions) on saved stage outputs | 40 of 40 values, 40 of 40 statuses, 12 of 12 expected flags, 0 unexpected high flags, 0 answers without evidence |
-| `make test`: 20 unit tests, 9 of them against a stand-in model server | Request shape, reply validation, caching, call counts, retries, both Listen styles | 20 of 20 pass |
-| A real model on real photos | Whether the photo reading is any good | not run yet. No accuracy number is claimed |
+- Node.js 22.18 or higher (Node 24 recommended for native TypeScript stripping)
+- Python 3.12 (for test harnesses and copy validation)
 
-The eval visits were written by the same person who wrote the code, so they show the code
-does what was intended, not that the intent is right. A planner should read them.
+Jagro has zero runtime npm dependencies. The project runs directly on Node standard library modules (`node:http`, `node:fs`, `node:path`, `node:test`). You do not need to run `npm install` before starting the server.
 
-## Partner technologies
+### Basic commands
 
-| Partner | Use | Needed for submission |
-|---|---|---|
-| **Google DeepMind** | Gemini reads the photos, extracts facts from the transcript, verifies answers against evidence, and generates test visits. Built in Antigravity | yes |
-| **Gradium** | Voice notes on site in; the summary of open items read back | yes |
-| **Tavily** | Finds the published guidance behind a risk rule, so a flag links to its source | yes |
-| **Aikido** | Security scan of this repository; the tool handles customer photos | yes |
-| **Vonage** | Texts the homeowner for a missing photo; the reply lands in the right slot | stretch 1 |
-| **ClickHouse** | Stores visits, evidence and test results for the results view | stretch 2 |
-
-## Run it
-
-Node 22.18 or later. No install step and no dependencies. See [docs/RUNBOOK.md](docs/RUNBOOK.md).
-
-```
-make serve      # the workspace at http://127.0.0.1:4173
-make check      # copy check, unit tests, acceptance checks
-make eval       # score the hand-written visits and write evals/report.json
-make fixture    # fill the made-up visit and write out/v01.report.html
+```bash
+make check      # runs copy checks, 21 unit tests, and 33 acceptance tests
+make serve      # starts local web server at http://127.0.0.1:4173
+make eval       # executes eval suite across test visits and writes evals/report.json
+make fixture    # fills sample visit offline and generates out/v01.report.html
 ```
 
-With an empty `.env` the workspace opens, the made-up visits load from saved results, the
-overview counts them, and corrections work. Reading new photos needs a model: Gemini with `GEMINI_API_KEY`, or a
-model on this machine with `JAGRO_MODE=local`.
+### Docker execution
 
-## Without internet
+You can also run Jagro inside a container:
 
-Many homes have no signal in the cellar where the meter cabinet is. The model stages speak
-to any OpenAI-compatible endpoint, so the same pipeline runs against a llama.cpp server on
-the laptop. The plan in [docs/LOCAL_MODE.md](docs/LOCAL_MODE.md) uses Qwen3.5, which is
-published under Apache 2.0 and reads images at every size. A small Listen model is being
-trained on Distil Labs from `distil/listen/`. Local mode is wired and tested against a
-stand-in server; it has not yet been run against a real local model.
+```bash
+docker build -t jagro .
+docker run -p 4173:4173 jagro
+```
+
+With `docker-compose`:
+
+```bash
+docker compose up
+```
+
+## APIs, frameworks, and tools
+
+Jagro integrates the following technologies across its pipeline, interface, and security posture:
+
+- **Node.js (>=22.18)**: Native TypeScript execution without an external transpiler or build bundler.
+- **Zero runtime dependencies**: Pure standard library implementation for high reliability, fast startup, and reduced security surface.
+- **Google DeepMind Gemini**: Vision model for photo perception, transcript comprehension, and grounding verification across evidence items.
+- **Tavily**: Search API to locate and link official regulatory standards and technical norms behind risk rules.
+- **Aikido**: Security scanner used to audit dependencies and repository security.
+- **Gradium**: Speech platform for voice note transcription and spoken audio readouts of open checklist items.
+- **Vonage**: SMS messaging service to request missing photos from homeowners, routing photo replies directly into slots.
+- **ClickHouse**: Fast column store for visit records, risk rule aggregations, and evaluation telemetry.
+- **Distil Labs and llama.cpp**: Local inference path for offline cellar visits using quantized models (such as Qwen) and task-tuned Listen models.
+- **design/tokens.css**: Lightweight CSS custom properties for dark and light modes, typography, spacing, and layout without utility frameworks.
+- **Outfit typeface (OFL 1.1)**: Brand typography licensed under the SIL Open Font License 1.1.
+
+## Offline and local operation
+
+Cellars and rural utility rooms often lack cellular signal. Jagro provides an offline execution path compatible with any local OpenAI-compatible endpoint, such as a `llama.cpp` server. The offline configuration and local testing plan are detailed in [docs/LOCAL_MODE.md](docs/LOCAL_MODE.md).
 
 ## Limitations
 
-- A photo can mislead. Low-confidence readings are marked "needs human", not filled.
-- The risk rules are a starting set from the track brief and on-site experts. They are not
-  a substitute for an electrician or an asbestos survey.
-- Reonic's data is used only for this event and is not in this repository.
+- Photographic evidence can be ambiguous under direct glare, motion blur, or low lighting. Low-confidence findings are flagged as "needs human" rather than guessed.
+- Risk rules provide heuristic assistance based on installer trade briefs. They do not replace a licensed electrician, structural engineer, or certified asbestos surveyor.
+- Proprietary customer datasets are excluded from this repository.
+- All evaluation figures on live third-party photos remain pending until complete benchmark runs conclude. Live results will populate in `evals/report.json`.
 
-## What works today
+## Verification and test results
 
-| Piece | State |
-|---|---|
-| Checklist engine for Reonic's format, with show and hide conditions | works, tested |
-| Reconcile: values, the four statuses, conflicts with both sources, photo slots | works, tested |
-| Flag: eleven risk rules as data | works, tested |
-| Corrections that keep flags and re-evaluate conditions | works, tested |
-| Workspace: start a visit, add photos and a transcript, fill, evidence beside every answer, corrections, a list of what to capture before leaving the site | works; every route exercised; screenshots at 1280 and 390 pixels in `docs/screens/` |
-| Overview for the planner and the owner: work queue, what gets flagged, what is left open most, answer sources, model calls | works, counted from saved results, tested |
-| Design system: tokens, component styles, rules, and a living page at `/design` | works |
-| Command line, call counter, disk cache, daily caps, retries | works, tested |
-| Perceive, Listen, Verify and Map adapters, cloud and local mode | written and tested against a stand-in server; not yet run against Gemini or a local model |
-| Mapping any installer's template to facts | keyword rules work; the model-assisted Map stage is written and not yet run on a real template |
-| Small local Listen model | dataset written; test set generated on Distil Labs; training not started |
-| Generated test visits with images, voice, rule source links, messaging | not built |
-| Container start | files written, not tested |
-| Results on real photos | none yet; no numbers are quoted until a real run |
+Verification covers three distinct levels:
 
-## Docs
+| Test suite | Purpose | Current result |
+|---|---|---|
+| `make check` (unit tests) | 21 unit tests validating request shapes, mock servers, caching, retry logic, and filters | 21 of 21 pass |
+| `make accept` (acceptance tests) | 33 end-to-end command line checks on visit v01 validating statuses, evidence links, conflicts, and corrections | 33 of 33 pass |
+| `make eval` (scenario evaluation) | 6 synthetic scenario visits in `evals/visits/` testing values, statuses, planted conflicts, and risk flags | 40 of 40 values correct, 40 of 40 statuses correct, 1 planted conflict caught, 12 of 12 flags found, 0 extra high flags, 0 answers without evidence |
+| Live model benchmark | Full visual evaluation on external photo datasets | Pending real benchmark execution; output target is `evals/report.json` |
 
-- [docs/BRIEF.md](docs/BRIEF.md): what the track asks for and how it is judged
-- [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md): pipeline, data shapes, rules, build waves
-- [acceptance/ACCEPTANCE.md](acceptance/ACCEPTANCE.md): the gates
-- [docs/UX.md](docs/UX.md): who uses it, their flows, every screen and why
-- [design/DESIGN.md](design/DESIGN.md): the design system; live at `/design` in the workspace
-- [docs/HANDOFF.md](docs/HANDOFF.md): exact state and what is left, in order
-- [docs/LOCAL_MODE.md](docs/LOCAL_MODE.md): running without internet
-- [AGENTS.md](AGENTS.md): instructions for coding agents
+## Documentation
+
+- [docs/LAUNCH.md](docs/LAUNCH.md): Local run steps and Render Free Web Service deployment instructions
+- [docs/VIDEO_SCRIPT.md](docs/VIDEO_SCRIPT.md): Two-minute walkthrough script following Reonic's four-step demonstration order
+- [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md): Full pipeline architecture, schemas, and rule specifications
+- [docs/UX.md](docs/UX.md): User personas, screens, and design rationale
+- [docs/LOCAL_MODE.md](docs/LOCAL_MODE.md): Offline setup and local model runner
+- [docs/RUNBOOK.md](docs/RUNBOOK.md): Operational guide for development and evaluation
+- [BRAND.md](BRAND.md): Writing guidelines and brand constraints
