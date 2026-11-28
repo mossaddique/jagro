@@ -14,6 +14,7 @@ import { partLabel } from "../../pipeline/src/checklist.ts";
 import { fill } from "../../pipeline/src/fill.ts";
 import type { Checklist, Evidence, Filled, FilledItem, Item } from "../../pipeline/src/types.ts";
 import { endpointFor } from "../../providers/src/index.ts";
+import { drawnState, WORDMARK } from "./brand.ts";
 import { beforeYouLeave, dashboardHtml, designHtml, summarize, type VisitRecord } from "./dashboard.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
@@ -24,9 +25,13 @@ const PORT = Number(argv[argv.indexOf("--port") + 1]) || Number(process.env.PORT
 const OFFLINE = argv.includes("--offline");
 // Local by default. Set HOST=0.0.0.0 only inside a container or behind your own access control: there is no sign-in.
 const HOST = process.env.HOST || "127.0.0.1";
+// Type version B: set JAGRO_TYPE=outfit to use the self-hosted Outfit typeface. Unset, the workspace uses device fonts.
+const OUTFIT = process.env.JAGRO_TYPE === "outfit" && existsSync(join(ROOT, "design", "fonts", "outfit-variable.woff2"));
 const IMAGE = /\.(jpe?g|png|webp|heic)$/i;
 const TYPES: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", heic: "image/heic" };
 
+// The favicon is the mark. It is small and fixed, so it lives here and needs no file on disk.
+const MARK_FILE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64"><title>Jagro</title><circle fill="none" stroke="#141414" cx="32.00" cy="32.00" r="22.00" stroke-width="18.00"/><circle fill="none" stroke="#ffd60a" stroke-linecap="round" cx="32.00" cy="32.00" r="22.00" stroke-width="11" stroke-dasharray="24.88 138.23" transform="rotate(-78 32.00 32.00)"/></svg>`;
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 48);
 const safeName = (s: string) => basename(s).replace(/[^A-Za-z0-9._-]/g, "_");
@@ -55,13 +60,15 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
   });
 }
 
-export function page(title: string, body: string): string {
-  const tokens = readFileSync(join(ROOT, "design", "tokens.css"), "utf8");
+export function page(title: string, body: string, here = ""): string {
+  // The stylesheets are inlined, so the font path in tokens.css is made absolute for this server.
+  const tokens = readFileSync(join(ROOT, "design", "tokens.css"), "utf8").replace('url("fonts/', 'url("/design/fonts/');
+  const link = (href: string, label: string) => `<a href="${href}"${href === here ? ' aria-current="page"' : ""}>${label}</a>`;
   const components = readFileSync(join(ROOT, "design", "components.css"), "utf8");
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><style>
+  return `<!doctype html><html lang="en"${OUTFIT ? ' data-type="outfit"' : ""}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><link rel="icon" href="/favicon.svg" type="image/svg+xml"><style>
 ${tokens}
 ${components}
-</style></head><body><header><div><a class="brand" href="/">Jagro</a><nav aria-label="Main"><a href="/">Overview</a><a href="/visits">Visits</a><a href="/design">Design system</a></nav></div></header><main>${body}
+</style></head><body><header><div><a class="brand" href="/" aria-label="Jagro">${WORDMARK}</a><nav aria-label="Main">${link("/", "Overview")}${link("/visits", "Visits")}${link("/design", "Design system")}</nav></div></header><main>${body}
 <footer>Jagro flags what should be looked at. A qualified person decides.</footer></main></body></html>`;
 }
 
@@ -75,9 +82,9 @@ function loadAll(): VisitRecord[] {
 }
 
 function modeLine(): string {
-  if (OFFLINE) return "Started with --offline: only saved results are used and nothing leaves this machine.";
+  if (OFFLINE) return "Offline. Only saved results are used and nothing leaves this machine.";
   const ep = endpointFor("perceive");
-  return ep.ok ? `Model stages run in ${ep.mode} mode at ${new URL(ep.baseUrl).host}.` : `Model stages are off. ${ep.reason} Saved results still open.`;
+  return ep.ok ? `Awake. Reading new photos in ${ep.mode} mode at ${new URL(ep.baseUrl).host}.` : `Models are switched off. ${ep.reason} Saved results still open.`;
 }
 
 function visitsPage(notice = ""): string {
@@ -93,8 +100,8 @@ function visitsPage(notice = ""): string {
     return `<tr><th scope="row"><a href="/visits/${esc(v)}">${esc(v)}</a></th><td>${esc(state)}</td></tr>`;
   }).join("");
   return page("Jagro visits", `${notice ? `<p class="notice" role="status">${esc(notice)}</p>` : ""}
-<h1>Visits</h1><p class="muted">${esc(modeLine())}</p>
-${rows ? `<div class="scroll"><table><thead><tr><th scope="col">Visit</th><th scope="col">State</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<p>No visits yet. Start one below, or open the example.</p>`}
+<h1>Visits</h1><p class="note">${esc(modeLine())}</p>
+${rows ? `<div class="scroll"><table><thead><tr><th scope="col">Visit</th><th scope="col">State</th></tr></thead><tbody>${rows}</tbody></table></div>` : drawnState("no-visits", "No visits yet.", "Start one below, or load the seven made-up visits.")}
 <h2>Start a visit</h2>
 <form class="panel" id="new"><div class="field"><label for="name">Visit name</label><input type="text" id="name" name="name" required autocomplete="off"></div>
 <div class="field"><label for="checklist">Checklist template (JSON)</label><input type="file" id="checklist" accept="application/json,.json" required></div>
@@ -108,11 +115,11 @@ document.getElementById("new").addEventListener("submit", async (e) => {
   const out = await res.json();
   if (res.ok) location.href = "/visits/" + out.id; else document.getElementById("msg").textContent = out.error;
 });
-</script>`);
+</script>`, "/visits");
 }
 
 function evidenceHtml(e: Evidence, id: string): string {
-  if (e.type === "photo" && !existsSync(join(VISITS, id, "photos", safeName(e.ref)))) return `<li class="ev"><span>Photo ${esc(e.ref)} (read earlier, file not kept here)</span></li>`;
+  if (e.type === "photo" && !existsSync(join(VISITS, id, "photos", safeName(e.ref)))) return `<li class="ev"><span>Photo ${esc(e.ref)}. Read earlier, file not kept here.</span></li>`;
   if (e.type === "photo") return `<li class="ev"><a href="/visits/${esc(id)}/photos/${esc(e.ref)}"><img src="/visits/${esc(id)}/photos/${esc(e.ref)}" alt="Photo ${esc(e.ref)}" loading="lazy"></a><span>Photo ${esc(e.ref)}</span></li>`;
   if (e.type === "transcript") {
     const t = Math.floor(e.timeSeconds);
@@ -139,7 +146,8 @@ function visitPage(id: string, dir: string, notice = ""): string {
   const read = existsSync(folder) ? readdirSync(folder).filter((f) => f.endsWith(".observations.json")).length : 0;
   const filledPath = join(dir, "filled.json");
   const filled = existsSync(filledPath) ? (JSON.parse(readFileSync(filledPath, "utf8")) as Filled) : null;
-  let result = `<p>Not filled yet. Add what you have, then fill the checklist.</p>`;
+  let result = `<p>Nothing filled yet. Add your photos and the transcript, then fill the checklist.</p>`;
+  let band = "";
   if (filled) {
     const all = filled.order.map((k) => [k, filled.items[k]] as const);
     const open = all.filter(([, i]) => i.status !== "filled" && i.type !== "Signature");
@@ -150,15 +158,16 @@ function visitPage(id: string, dir: string, notice = ""): string {
       return `<tr id="${anchor}${esc(k)}"><th scope="row">${esc(i.title)}</th><td>${value}${i.reason ? `<p class="reason">${esc(i.reason)}</p>` : ""}${fixForm(id, k, i, source.get(k))}</td><td><span class="state ${STATUS[i.status].cls}">${STATUS[i.status].word}</span></td><td>${ev}</td></tr>`;
     }).join("")}</tbody></table></div>`;
     const flags = filled.flags.map((f) => `<li><span class="state ${f.level === "high" ? "severe" : f.level === "medium" ? "mild" : "ok"}">${f.level === "high" ? "High" : f.level === "medium" ? "Medium" : "Low"}</span><div><p>${esc(f.text)}</p><ul>${f.evidence.map((e) => evidenceHtml(e, id)).join("")}</ul>${f.source ? `<p class="reason">Rule source: ${esc(f.source)}</p>` : ""}</div></li>`).join("");
-    result = `<p class="muted">${count("filled")} filled, ${count("conflict")} in conflict, ${count("needs human")} need a person, ${count("missing")} missing.</p>
-${beforeYouLeave(filled)}
+    band = beforeYouLeave(filled);
+    result = `<p class="muted">${count("filled")} filled, ${count("conflict")} conflict, ${count("needs human")} need a person, ${count("missing")} missing.</p>
 <h2>Flags for the planner</h2>${flags ? `<ul class="flags">${flags}</ul>` : `<p class="muted">No flags.</p>`}
-<h2>Needs your attention</h2>${open.length ? table(open, "open-") : `<p class="muted">Nothing is open.</p>`}
+<h2>Needs your attention</h2>${open.length ? table(open, "open-") : `<p class="muted">Nothing left open.</p>`}
 <h2>The whole checklist</h2>${table(all, "")}
 <h2>How this was produced</h2><div class="panel"><ul>${Object.entries(filled.stages).map(([k, v]) => `<li><strong>${esc(k)}</strong>: ${esc(v)}</li>`).join("")}</ul><p class="reason">Outside calls in the last run: ${filled.usage.model_calls} model, ${filled.usage.search_calls} search. <a href="/visits/${esc(id)}/filled.json">Download the filled checklist (JSON)</a></p></div>`;
   }
   return page(`Visit ${id}`, `${notice ? `<p class="notice" role="status">${esc(notice)}</p>` : ""}
-<p><a href="/visits">All visits</a></p><h1>${esc(checklist.name ?? id)}</h1><p class="muted">${esc(modeLine())}</p>
+<p><a href="/visits">All visits</a></p><h1>${esc(checklist.name ?? id)}</h1>
+${band}<p class="note">${esc(modeLine())}</p>
 <div class="panel"><div class="row">
 <div><label for="photos">Add photos</label><input type="file" id="photos" accept="image/*" multiple></div>
 <div><label for="transcript">${hasTranscript ? "Replace the transcript (JSON)" : "Add the transcript (JSON)"}</label><input type="file" id="transcript" accept="application/json,.json"></div>
@@ -178,7 +187,7 @@ async function send(input, url) {
 }
 document.getElementById("photos").addEventListener("change", (e) => send(e.target, (f) => "/visits/${esc(id)}/photos/" + encodeURIComponent(f.name)));
 document.getElementById("transcript").addEventListener("change", (e) => send(e.target, () => "/visits/${esc(id)}/transcript"));
-</script>`);
+</script>`, "/visits");
 }
 
 async function runFill(dir: string, overrides: Record<string, unknown>, offline: boolean): Promise<Filled> {
@@ -202,8 +211,10 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     const origin = req.headers.origin;
     if (origin && new URL(origin).host !== req.headers.host) return json(res, 403, { error: "That request came from another site and was refused." });
   }
-  if (method === "GET" && path.length === 0) return send(res, 200, page("Jagro overview", dashboardHtml(summarize(loadAll()), modeLine())));
-  if (method === "GET" && path[0] === "design" && path.length === 1) return send(res, 200, page("Jagro design system", designHtml(readFileSync(join(ROOT, "design", "tokens.css"), "utf8"))));
+  if (method === "GET" && path.length === 0) return send(res, 200, page("Jagro overview", dashboardHtml(summarize(loadAll()), modeLine()), "/"));
+  if (method === "GET" && path[0] === "design" && path.length === 1) return send(res, 200, page("Jagro design system", designHtml(readFileSync(join(ROOT, "design", "tokens.css"), "utf8")), "/design"));
+  if (method === "GET" && path.join("/") === "favicon.svg") return send(res, 200, MARK_FILE, "image/svg+xml");
+  if (method === "GET" && path.join("/") === "design/fonts/outfit-variable.woff2" && OUTFIT) return send(res, 200, readFileSync(join(ROOT, "design", "fonts", "outfit-variable.woff2")), "font/woff2", { "cache-control": "max-age=86400" });
   if (method === "GET" && path[0] === "visits" && path.length === 1) return send(res, 200, visitsPage(url.searchParams.get("notice") ?? ""));
   if (method === "POST" && path[0] === "examples") {
     // The made-up visits from the repository, filled from their saved results. Nothing is sent anywhere.
@@ -228,10 +239,10 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     writeFileSync(join(VISITS, id, "checklist.json"), JSON.stringify(checklist, null, 2));
     return json(res, 201, { id });
   }
-  if (path[0] !== "visits" || !path[1]) return send(res, 404, page("Not found", `<h1>Page not found</h1><p><a href="/visits">All visits</a></p>`));
+  if (path[0] !== "visits" || !path[1]) return send(res, 404, page("Not found", drawnState("not-found", "Nothing at this address.", "The visit may have been renamed.", `<a class="button" href="/visits">All visits</a>`, "h1")));
   const id = slug(path[1]);
   const dir = visitDir(id);
-  if (!dir) return send(res, 404, page("Not found", `<h1>No visit named ${esc(id)}</h1><p><a href="/visits">All visits</a></p>`));
+  if (!dir) return send(res, 404, page("Not found", drawnState("not-found", `No visit named ${esc(id)}.`, "It may have been renamed.", `<a class="button" href="/visits">All visits</a>`, "h1")));
 
   if (method === "GET" && path.length === 2) return send(res, 200, visitPage(id, dir, url.searchParams.get("notice") ?? ""));
   if (method === "GET" && path[2] === "filled.json" && existsSync(join(dir, "filled.json"))) return send(res, 200, readFileSync(join(dir, "filled.json")), "application/json");

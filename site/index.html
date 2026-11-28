@@ -1,119 +1,90 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-type="outfit">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Jagro: a site visit copilot that shows its evidence</title>
-<meta name="description" content="Jagro fills the installer's checklist from the photos and the conversation, and shows the evidence for every answer.">
+<title>Jagro: don't leave anything open</title>
+<meta name="description" content="Jagro fills the installer's site visit checklist from the photos and the conversation, shows the evidence beside every answer, and tells you what is still open before you leave.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="components.css">
 <style>
-  * { box-sizing: border-box; }
-  html { color-scheme: light; scrollbar-color: var(--line-strong) var(--surface); }
-  body { margin: 0; font-family: var(--font); font-size: var(--size-body); line-height: var(--leading-body);
-         color: var(--ink); background: var(--paper); caret-color: var(--brand); }
-  ::selection { background: var(--brand-tint); color: var(--ink); }
-  a { color: var(--brand); text-underline-offset: 0.2em; }
-  :focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
-  .wrap { max-width: 68rem; margin: 0 auto; padding: 0 var(--space-3); }
-  header.bar { display: flex; justify-content: space-between; align-items: center; padding: var(--space-2) 0; }
-  .name { font-weight: 800; font-size: 1.25rem; letter-spacing: -0.02em; color: var(--ink); text-decoration: none; }
-  h1 { font-size: var(--size-display); line-height: var(--leading-tight); letter-spacing: -0.035em; font-weight: 800;
-       margin: var(--space-4) 0 var(--space-2); max-width: 18ch; text-wrap: balance; }
-  h2 { font-size: var(--size-h2); line-height: 1.15; letter-spacing: -0.02em; font-weight: 750;
-       margin: 0 0 var(--space-2); text-wrap: balance; }
-  p { max-width: var(--measure); margin: 0 0 var(--space-2); }
-  .lede { font-size: 1.25rem; color: var(--muted); }
-  .button { display: inline-flex; align-items: center; min-height: 48px; padding: 0 var(--space-3);
-            border-radius: var(--radius-control); font-weight: 700; text-decoration: none;
-            background: var(--brand); color: var(--on-brand); border: 1px solid var(--brand);
-            transition: background-color 120ms; }
-  .button:hover { background: var(--ink); border-color: var(--ink); }
-  .button.quiet { background: var(--paper); color: var(--ink); border-color: var(--line-strong); }
-  .button.quiet:hover { background: var(--surface); }
-  .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0 var(--space-4); }
-  section { padding: var(--space-5) 0; border-top: 1px solid var(--line); }
-  .proof { background: var(--surface); border-radius: var(--radius-panel); padding: var(--space-3); box-shadow: var(--shadow-raised); }
-  .scroll { overflow-x: auto; }
-  table { width: 100%; border-collapse: collapse; font-size: var(--size-small); font-variant-numeric: tabular-nums; }
-  th, td { text-align: left; vertical-align: top; padding: 0.75rem var(--space-2) 0.75rem 0; border-bottom: 1px solid var(--line); }
-  th { color: var(--muted); font-weight: 600; }
-  tr:last-child td { border-bottom: 0; }
-  .state { display: inline-block; padding: 0.1rem 0.6rem; border-radius: 999px; border: 1px solid; font-weight: 600; white-space: nowrap; }
-  .ok { color: var(--brand); background: var(--brand-tint); border-color: var(--brand); }
-  .mild { color: var(--signal); background: var(--signal-tint); border-color: var(--signal); }
-  .severe { color: var(--danger); background: var(--danger-tint); border-color: var(--danger); }
-  .two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); }
-  dl { margin: 0; max-width: var(--measure); }
-  dt { font-weight: 700; margin-top: var(--space-3); }
-  dd { margin: 0.25rem 0 0; color: var(--muted); }
-  footer { padding: var(--space-4) 0; color: var(--muted); font-size: var(--size-small); border-top: 1px solid var(--line); }
-  @media (max-width: 720px) { .two { grid-template-columns: 1fr; } h1 { margin-top: var(--space-3); } }
-  @media (prefers-reduced-motion: reduce) { .button { transition: none; } }
+  /* Site-only layout. Every colour is a token. */
+  .site-top{display:flex;align-items:center;min-height:64px}
+  .site-top .brand{font-size:2.5rem;text-decoration:none;display:inline-flex;min-height:44px;align-items:center}
+  .lede{font-size:1.25rem;max-width:30em;margin:0}
+  .shot{flex:1 1 22rem;max-width:27rem}
+  .shot .loop strong{font-size:1.5rem}
+  .shot>p{font-size:var(--size-small);margin:var(--space-1) 0 0}
+  main>section{padding:var(--space-4) 0;border-top:1px solid var(--line)}
+  main>section>h2{margin-top:0}
+  dl{margin:0;max-width:var(--measure)}
+  dt{font-weight:700;margin-top:var(--space-3)}
+  dd{margin:.25rem 0 0;color:var(--muted)}
+  /* The one authored animation on this page: the loop draws to its real value. Off when reduced motion is requested. */
+  @keyframes draw{from{stroke-dasharray:0 100}}
+  .shot .ring-arc{animation:draw .9s ease-out both}
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header class="bar">
-    <a class="name" href="#top">Jagro</a>
-    <a href="https://github.com/mossaddique/jagro">Source on GitHub</a>
-  </header>
-
-  <main id="top">
-    <h1>The site visit checklist, filled from your photos, with the evidence beside every answer</h1>
-    <p class="lede">You take the photos and talk to the homeowner. Jagro fills the checklist, shows which photo or sentence each answer came from, and tells you what is missing or does not add up before you leave the driveway.</p>
-    <div class="actions">
-      <a class="button" href="https://github.com/mossaddique/jagro">Get the code</a>
-      <a class="button quiet" href="#how">See a filled checklist</a>
-    </div>
-
-    <div class="proof" id="how">
-      <h2>One visit, as Jagro reports it</h2>
-      <p>This is the test visit in the repository. The homeowner and the photos disagree twice, and one photo was never taken.</p>
-      <div class="scroll">
-      <table>
-        <thead><tr><th scope="col">Checklist item</th><th scope="col">Answer</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead>
-        <tbody>
-          <tr><td>Tile type</td><td>Other</td><td><span class="state mild">Conflict</span></td><td>Photo roof_01 shows corrugated fibre cement. The owner said "Clay tiles, the normal ones."</td></tr>
-          <tr><td>Meter cabinet replacement</td><td>Yes</td><td><span class="state mild">Conflict</span></td><td>Photo meter_01 shows a wooden board and screw fuses. The owner said "it is a modern one."</td></tr>
-          <tr><td>House connection box and main fuse</td><td></td><td><span class="state severe">Missing</span></td><td>No usable photo in this visit</td></tr>
-          <tr><td>How is hot water supplied?</td><td>Instantaneous water heater</td><td><span class="state ok">Filled</span></td><td>The owner said "There is no tank."</td></tr>
-        </tbody>
-      </table>
-      </div>
-    </div>
-
-    <section>
-      <div class="two">
-        <div>
-          <h2>It does not guess</h2>
-          <p>An answer is only filled when a photo or a sentence supports it. When they disagree, you see both and decide. When there is nothing, it says missing. A second pass removes any answer its own evidence does not back up.</p>
-        </div>
-        <div>
-          <h2>It knows what gets expensive later</h2>
-          <p>An old meter cabinet, a roof that may contain asbestos, no hot water tank, an outdoor unit too close to the neighbour. Each is flagged for the planner with the reason and the photo.</p>
-        </div>
-      </div>
-    </section>
-
-    <section>
-      <h2>Before you try it</h2>
-      <dl>
-        <dt>Is it finished?</dt>
-        <dd>No. It is being built at Big Berlin Hack on 28 and 29 November 2026 for Reonic's site visit track. The README lists what works today.</dd>
-        <dt>How accurate is it?</dt>
-        <dd>Results on test visits with known answers are published in the repository once the tests have run. There are no numbers here until then.</dd>
-        <dt>Does it replace an electrician or an asbestos survey?</dt>
-        <dd>No. It flags what should be looked at. A qualified person decides.</dd>
-        <dt>What happens to the photos?</dt>
-        <dd>They stay in the visit folder on the machine that runs Jagro. Each photo is sent to the vision model once to be read, and the reading is stored so it is not sent again.</dd>
-      </dl>
-      <div class="actions">
-        <a class="button" href="https://github.com/mossaddique/jagro">Get the code</a>
-      </div>
-    </section>
-  </main>
-
-  <footer>Jagro is open source. All example data is fictional.</footer>
+<header><div class="site-top"><a class="brand" href="#top" aria-label="Jagro"><svg class="wordmark" viewBox="0 0 262 122" role="img" aria-label="Jagro"><path class="w-ink" d="M16.2 112.2Q10.8 112.2 6.8 110.3Q2.9 108.5 0.1 105.4L10.8 94.7Q11.8 95.8 12.9 96.2Q13.9 96.7 15 96.7Q17 96.7 18.2 95.6Q19.4 94.5 19.4 92V41.1H36.8V91.7Q36.8 97.8 34.2 102.4Q31.6 107 27 109.6Q22.3 112.2 16.2 112.2ZM28.1 35.4Q24.2 35.4 21.6 32.8Q19 30.1 19 26.1Q19 22.2 21.6 19.5Q24.2 16.8 28.1 16.8Q32.2 16.8 34.8 19.5Q37.3 22.2 37.3 26.1Q37.3 30.1 34.8 32.8Q32.2 35.4 28.1 35.4ZM63.3 91Q56.5 91 51.2 87.7Q45.9 84.4 42.9 78.7Q39.9 72.9 39.9 65.6Q39.9 58.2 42.9 52.4Q45.9 46.6 51.2 43.3Q56.5 40.1 63.3 40.1Q67.9 40.1 71.7 41.8Q75.5 43.4 78 46.4Q80.4 49.4 80.9 53.2V77.8Q80.4 81.7 78 84.7Q75.5 87.6 71.7 89.3Q67.9 91 63.3 91ZM67 75.5Q71.3 75.5 73.9 72.7Q76.6 69.9 76.6 65.5Q76.6 62.6 75.4 60.4Q74.2 58.2 72 56.9Q69.9 55.6 67.1 55.6Q64.3 55.6 62.1 56.9Q60 58.2 58.8 60.5Q57.5 62.7 57.5 65.5Q57.5 68.4 58.7 70.7Q59.9 72.9 62.1 74.2Q64.3 75.5 67 75.5ZM75.9 90V76.9L78.4 64.9L75.9 53.1V41.1H93V90ZM120 112.2Q111.9 112.2 105.7 109.5Q99.4 106.7 95.9 101.7L106.4 91.3Q108.9 94 111.9 95.5Q114.9 97.1 119.2 97.1Q124.4 97.1 127.5 94.5Q130.5 92 130.5 87.2V74.5L133.3 63.9L130.8 53.4V41.1H147.9V86.6Q147.9 94.4 144.2 100.2Q140.6 105.9 134.3 109.1Q128 112.2 120 112.2ZM119.2 88.2Q112.4 88.2 107.2 85.1Q101.9 81.9 98.9 76.4Q95.9 70.9 95.9 64.1Q95.9 57.3 98.9 51.9Q101.9 46.5 107.2 43.3Q112.4 40.1 119.2 40.1Q123.8 40.1 127.7 41.8Q131.5 43.4 133.9 46.3Q136.3 49.3 136.9 53.2V75.1Q136.3 79 133.9 82Q131.4 84.9 127.6 86.6Q123.8 88.2 119.2 88.2ZM122.4 73.1Q125.2 73.1 127.3 71.8Q129.3 70.6 130.4 68.5Q131.5 66.5 131.5 64.1Q131.5 61.6 130.4 59.6Q129.3 57.6 127.3 56.4Q125.3 55.1 122.5 55.1Q119.8 55.1 117.8 56.4Q115.7 57.6 114.6 59.7Q113.5 61.7 113.5 64.1Q113.5 66.4 114.6 68.5Q115.7 70.5 117.7 71.8Q119.7 73.1 122.4 73.1ZM154 90V41.1H171.4V90ZM171.4 63.4 163.6 56.8Q166.5 48.5 171.3 44.3Q176.1 40.1 183.8 40.1Q187.3 40.1 189.9 41Q192.4 41.9 194.2 43.8L184.1 57.3Q183.3 56.4 181.9 55.8Q180.4 55.3 178.6 55.3Q175.2 55.3 173.3 57.3Q171.4 59.4 171.4 63.4Z"/><circle class="w-ring" cx="222.70" cy="64.00" r="21.75" stroke-width="14.50"/><circle class="w-seg" cx="222.70" cy="64.00" r="21.75" stroke-width="8.12" stroke-dasharray="24.60 136.66" transform="rotate(-78 222.70 64.00)"/></svg></a></div></header>
+<main id="top">
+<div class="band"><div class="hero">
+<div>
+<h1>Don't leave anything open.</h1>
+<p class="lede">Jagro fills your site visit checklist from the photos and the conversation, shows the evidence beside every answer, and tells you what is still open before you drive away.</p>
+<a class="button primary" href="https://github.com/mossaddique/jagro">Get the code</a>
 </div>
+<div class="shot">
+<div class="loop"><svg class="ring" viewBox="0 0 64 64" role="img" aria-label="10 of 15 answers filled"><circle class="ring-track" cx="32" cy="32" r="24"/><circle class="ring-arc" cx="32" cy="32" r="24" pathLength="100" stroke-dasharray="66.7 100"/></svg><div><strong>Not yet. 5 things are still open.</strong><span>10 of 15 answers are filled.</span></div></div>
+<ul class="todo panel">
+<li><span class="state mild">Check</span><span>Tile type: the sources disagree</span></li>
+<li><span class="state mild">Ask</span><span>Can scaffolding be put up?</span></li>
+<li><span class="state mild">Check</span><span>Meter cabinet replacement: the sources disagree</span></li>
+<li><span class="state severe">Photo</span><span>Take House connection box and main fuse</span></li>
+<li><span class="state mild">Check</span><span>Distance from heat pump location to neighbours: Jagro is not sure. Check it yourself</span></li>
+</ul>
+<p>The test visit in the repository, as Jagro reports it. The home is fictional.</p>
+</div>
+</div></div>
+
+<section>
+<h2>Every answer shows where it came from</h2>
+<p>Same test visit. The owner and the photos disagree twice, and one photo was never taken.</p>
+<div class="scroll"><table>
+<thead><tr><th scope="col">Checklist item</th><th scope="col">Answer</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead>
+<tbody>
+<tr><th scope="row">Tile type</th><td>Other</td><td><span class="state mild">Conflict</span></td><td>Photo roof_01.jpg shows corrugated fibre cement sheets. Said at 1:04: "Clay tiles, the normal ones"</td></tr>
+<tr><th scope="row">Meter cabinet replacement</th><td>Yes</td><td><span class="state mild">Conflict</span></td><td>Photo meter_01.jpg. Said at 1:19: "it is a modern one"</td></tr>
+<tr><th scope="row">House connection box and main fuse</th><td><span class="muted">No answer</span></td><td><span class="state severe">Missing</span></td><td>No usable photo in this visit</td></tr>
+<tr><th scope="row">How is hot water supplied?</th><td>Instantaneous water heater</td><td><span class="state ok">Filled</span></td><td>Said at 1:40: "There is no tank"</td></tr>
+</tbody></table></div>
+</section>
+
+<section>
+<h2>It flags what gets expensive later</h2>
+<p>Flags are written for the planner, with the reason and the source. These two are from the same visit.</p>
+<ul class="flags">
+<li><span class="state severe">High</span><div><p>The roof looks like corrugated fibre cement, which may contain asbestos. Have it assessed before any roof work is planned.</p><p class="reason">Photo roof_01.jpg, photo roof_02.jpg</p></div></li>
+<li><span class="state severe">High</span><div><p>The meter cabinet looks outdated. It may have to be replaced before solar or a heat pump can be connected.</p><p class="reason">Photo meter_01.jpg</p></div></li>
+</ul>
+</section>
+
+<section>
+<h2>Before you try it</h2>
+<dl>
+<dt>Is it finished?</dt>
+<dd>No. It is being built at Big Berlin Hack on 28 and 29 November 2026 for Reonic's site visit track. The README lists what works today.</dd>
+<dt>How accurate is it?</dt>
+<dd>Results on test visits with known answers are published in the repository once the tests have run. There are no numbers here until then.</dd>
+<dt>Does it replace an electrician or an asbestos survey?</dt>
+<dd>No. It flags what should be looked at. A qualified person decides.</dd>
+<dt>What happens to the photos?</dt>
+<dd>They stay in the visit folder on the machine that runs Jagro. Each photo is sent to the vision model once to be read, and the reading is stored so it is not sent again.</dd>
+</dl>
+<p style="margin-top:var(--space-3)"><a class="button primary" href="https://github.com/mossaddique/jagro">Get the code</a></p>
+</section>
+<footer>Jagro is open source. All example data is fictional. Jagro flags what should be looked at. A qualified person decides.</footer>
+</main>
 </body>
 </html>

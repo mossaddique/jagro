@@ -5,6 +5,7 @@ accept:
 	python3 scripts/accept.py
 check:
 	bash scripts/check_copy.sh
+	python3 scripts/check_design.py design/tokens.css
 	node --test tests/*.test.ts
 	python3 scripts/accept.py
 fixture:
