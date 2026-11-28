@@ -124,8 +124,22 @@ function answerCheckbox(item: Item, choice: Choice, facts: Fact[], threshold: nu
   };
 }
 
+function matchesSlotOverride(file: string, itemId: string, partId: string, slotOverrides?: Record<string, string>): boolean {
+  if (!slotOverrides) return false;
+  const baseName = file.split("/").pop() ?? file;
+  const target = slotOverrides[file] ?? slotOverrides[baseName];
+  if (!target) return false;
+  return target === `${itemId}:${partId}` || target === partId;
+}
+
+function hasAnySlotOverride(file: string, slotOverrides?: Record<string, string>): boolean {
+  if (!slotOverrides) return false;
+  const baseName = file.split("/").pop() ?? file;
+  return Boolean(slotOverrides[file] || slotOverrides[baseName]);
+}
+
 /** Upload slots. Usable photos go to the first slot whose title matches their category. */
-function answerImage(item: Item, photos: Photo[], mapping: Mapping, taken: Set<string>, template: TemplateMap | null): FilledItem {
+function answerImage(item: Item, photos: Photo[], mapping: Mapping, taken: Set<string>, template: TemplateMap | null, slotOverrides?: Record<string, string>): FilledItem {
   const slots: Record<string, string[]> = {};
   const files: string[] = [];
   for (const part of item.parts ?? []) {
@@ -133,8 +147,10 @@ function answerImage(item: Item, photos: Photo[], mapping: Mapping, taken: Set<s
     const own = template?.slots.find((s) => s.item === item.id && s.part === part.id && s.category);
     const rule = own ? { category: own.category as string } : mapping.slots.find((s) => titleHas(text, s.titles));
     const max = part.maxAttachments ?? 50;
-    const fit = rule ? photos.filter((p) => p.obs.quality?.usable && p.obs.category === rule.category && !taken.has(`${item.id}:${p.file}`)) : [];
-    slots[part.id] = fit.slice(0, max).map((p) => p.file);
+    const manual = photos.filter((p) => matchesSlotOverride(p.file, item.id, part.id, slotOverrides) && !taken.has(`${item.id}:${p.file}`));
+    const fit = rule ? photos.filter((p) => !hasAnySlotOverride(p.file, slotOverrides) && p.obs.quality?.usable && p.obs.category === rule.category && !taken.has(`${item.id}:${p.file}`)) : [];
+    const combined = [...manual.map((p) => p.file), ...fit.map((p) => p.file)];
+    slots[part.id] = combined.slice(0, max);
     for (const f of slots[part.id]) { taken.add(`${item.id}:${f}`); files.push(f); }
   }
   const emptyRequired = (item.parts ?? []).filter((p) => (p as { required?: boolean }).required !== false && slots[p.id].length === 0);
@@ -168,7 +184,13 @@ function applyOverride(item: Item, proposed: FilledItem, override: unknown): Fil
 }
 
 /** Runs stage 3 over the whole checklist, in display order. */
-export function reconcile(visit: Visit, mapping: Mapping, overrides: Record<string, unknown> = {}, template: TemplateMap | null = null): { items: Record<string, FilledItem>; order: string[]; facts: Fact[] } {
+export function reconcile(
+  visit: Visit,
+  mapping: Mapping,
+  overrides: Record<string, unknown> = {},
+  template: TemplateMap | null = null,
+  slotOverrides?: Record<string, string>
+): { items: Record<string, FilledItem>; order: string[]; facts: Fact[] } {
   const facts = withDerived(visit.facts, mapping);
   const items: Record<string, FilledItem> = {};
   const order: string[] = [];
@@ -181,7 +203,7 @@ export function reconcile(visit: Visit, mapping: Mapping, overrides: Record<stri
       ? { id: `template:${own.fact}`, titles: [], types: [item.type], fact: own.fact as string, map: own.parts.map((p) => ({ when: p.when.map(lower), part: [], partId: p.part })) }
       : mapping.choices.find((c) => c.types.includes(item.type) && titleHas(item.title, c.titles));
     if (item.type === "Signature") out = { ...base(item), value: null, status: "needs human", evidence: [], reason: "A person signs." };
-    else if (item.type === "Image") out = answerImage(item, visit.photos, mapping, taken, template);
+    else if (item.type === "Image") out = answerImage(item, visit.photos, mapping, taken, template, slotOverrides);
     else if (item.type === "Freetext") out = answerFreetext(item, facts, mapping, threshold);
     else if (!choice) out = { ...base(item), value: item.type === "Checkbox" ? [] : null, status: "missing", evidence: [], reason: "No source answers this item yet." };
     else out = item.type === "Checkbox" ? answerCheckbox(item, choice, facts, threshold) : answerRadio(item, choice, facts, threshold);

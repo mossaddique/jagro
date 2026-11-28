@@ -136,7 +136,9 @@ Each is shown live at `/design`.
 | Primary button | `button.primary`, `a.button.primary` | Black pill, 48px tall, named by its result. One per page |
 | Secondary button | `button`, `a.button` | White pill, black border |
 | Disabled button | `button[disabled]` | Always next to a sentence saying why |
-| Status chip | `.state.ok`, `.mild`, `.severe` | The word first. Never colour alone |
+| Status chip | `.state.ok`, `.mild`, `.severe`, `.seen` | The word first. Never colour alone |
+| Filter bar | `.filter-bar` | Date range filter form for queues and lists |
+| Slot card | `.slot-card`, `.slots-grid` | Photo slots grouped by item and part with move controls |
 | Evidence line | `.ev` | A thumbnail that opens the photo, or the quoted words with the time |
 | Error notice | `.notice` | What happened, that nothing was lost, what to do |
 | Plain note | `.note` | A state that is not an error: models switched off, offline |
