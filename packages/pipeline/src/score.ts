@@ -29,7 +29,9 @@ export async function score(dir: string, opts: { live?: boolean } = {}): Promise
     let got;
     if (liveReady) {
       const v = loadVisit(visit);
-      const isLiveVisit = v.unperceived.length > 0 || Boolean(v.transcript && !v.hasFacts) || existsSync(join(visit, "verified.json"));
+      const photosDir = join(visit, "photos");
+      const hasRawPhotos = existsSync(photosDir) && readdirSync(photosDir).some((n) => /\.(jpe?g|png|webp|heic)$/i.test(n));
+      const isLiveVisit = hasRawPhotos || v.unperceived.length > 0 || Boolean(v.transcript && !v.hasFacts) || existsSync(join(visit, "verified.json"));
       const needsMap = (v.checklist.blocks ?? []).some((b) =>
         (b.segments ?? []).some((seg) =>
           (seg.items ?? []).some(
