@@ -5,7 +5,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { endpointFor } from "../../providers/src/index.ts";
-import { walk } from "./checklist.ts";
 import { fill, loadConfig } from "./fill.ts";
 import { loadVisit } from "./visit.ts";
 
@@ -31,9 +30,14 @@ export async function score(dir: string, opts: { live?: boolean } = {}): Promise
     if (liveReady) {
       const v = loadVisit(visit);
       const isLiveVisit = v.unperceived.length > 0 || Boolean(v.transcript && !v.hasFacts) || existsSync(join(visit, "verified.json"));
-      const needsMap = walk(v.checklist, () => false).some((e) =>
-        (e.item.type === "Radio" || e.item.type === "Checkbox") &&
-        !mapping.choices.some((r) => r.types.includes(e.item.type) && r.titles.some((t) => e.item.title.toLowerCase().includes(t.toLowerCase())))
+      const needsMap = (v.checklist.blocks ?? []).some((b) =>
+        (b.segments ?? []).some((seg) =>
+          (seg.items ?? []).some(
+            (item) =>
+              (item.type === "Radio" || item.type === "Checkbox") &&
+              !mapping.choices.some((r) => r.types.includes(item.type) && r.titles.some((t) => item.title.toLowerCase().includes(t.toLowerCase())))
+          )
+        )
       );
       got = await fill(visit, isLiveVisit ? { offline: false, map: needsMap, saveVerified: true } : { offline: true });
     } else {
