@@ -1,6 +1,7 @@
 /** Unit tests for the web workspace and dashboard. Run with `npm test`. */
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
+import { cpSync, existsSync, readFileSync, rmSync } from "node:fs";
+import { createServer, type Server } from "node:http";
 import { join } from "node:path";
 import { test } from "node:test";
 import { loadConfig } from "../packages/pipeline/src/fill.ts";
@@ -8,6 +9,37 @@ import { reconcile } from "../packages/pipeline/src/reconcile.ts";
 import type { Checklist, Filled, Visit } from "../packages/pipeline/src/types.ts";
 import { summarize, type VisitRecord } from "../packages/web/src/dashboard.ts";
 import { handle } from "../packages/web/src/server.ts";
+
+const ROOT = join(import.meta.dirname, "..");
+
+async function startWebServer(): Promise<{ server: Server; baseUrl: string }> {
+  const server = createServer((req, res) => {
+    handle(req, res).catch((err) => {
+      res.statusCode = 500;
+      res.end(err.message);
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const port = (server.address() as { port: number }).port;
+  return { server, baseUrl: `http://127.0.0.1:${port}` };
+}
+
+async function withEnv(vars: Record<string, string | undefined>, fn: () => Promise<void>): Promise<void> {
+  const saved: Record<string, string | undefined> = {};
+  for (const [k, v] of Object.entries(vars)) {
+    saved[k] = process.env[k];
+    if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+  }
+  try {
+    await fn();
+  } finally {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+}
 
 test("/results page renders evaluation report summary", async () => {
   const server = createServer((req, res) => {
@@ -171,5 +203,381 @@ test("demo mode refuses mutations with 403 and includes wake notice on overview"
   } finally {
     delete process.env.JAGRO_DEMO;
     server.close();
+  }
+});
+
+test("Gradium /visits/:id/aloud returns audio/wav when configured and refuses offline/empty/demo", async () => {
+  const wavBytes = Buffer.from("RIFFmockWAVEdata1234");
+  const ttsRequests: { url: string; headers: Record<string, string | string[] | undefined>; body: string }[] = [];
+  const mockGradium = createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => { body += c; });
+    req.on("end", () => {
+      ttsRequests.push({ url: req.url ?? "", headers: req.headers, body });
+      res.writeHead(200, { "content-type": "audio/wav" }).end(wavBytes);
+    });
+  });
+  await new Promise<void>((resolve) => mockGradium.listen(0, "127.0.0.1", resolve));
+  const gradiumPort = (mockGradium.address() as { port: number }).port;
+
+  const visitId = `test-gradium-${Date.now()}`;
+  const visitDir = join(ROOT, "data", "visits", visitId);
+  cpSync(join(ROOT, "fixtures", "visits", "v01"), visitDir, { recursive: true });
+  const { server: webServer, baseUrl } = await startWebServer();
+
+  try {
+    // Offline/empty key: button hidden and /aloud returns 503 with 0 TTS calls
+    await withEnv(
+      {
+        GRADIUM_API_KEY: "",
+        GRADIUM_BASE_URL: `http://127.0.0.1:${gradiumPort}`,
+        JAGRO_HOSTED: "",
+        JAGRO_OFFLINE: "",
+        JAGRO_DEMO: "",
+      },
+      async () => {
+        const fillRes = await fetch(`${baseUrl}/visits/${visitId}/fill`, { method: "POST", redirect: "manual" });
+        assert.equal(fillRes.status, 303);
+
+        const pageRes = await fetch(`${baseUrl}/visits/${visitId}`);
+        assert.equal(pageRes.status, 200);
+        const pageHtml = await pageRes.text();
+        assert.equal(pageHtml.includes('id="read-aloud"'), false);
+
+        const aloudRes = await fetch(`${baseUrl}/visits/${visitId}/aloud`, { method: "POST" });
+        assert.equal(aloudRes.status, 503);
+        assert.equal(ttsRequests.length, 0);
+      },
+    );
+
+    // Configured Gradium key: button shown on visit page and /aloud returns audio/wav
+    await withEnv(
+      {
+        GRADIUM_API_KEY: "test-gradium-key",
+        GRADIUM_BASE_URL: `http://127.0.0.1:${gradiumPort}`,
+        JAGRO_HOSTED: "",
+        JAGRO_OFFLINE: "",
+        JAGRO_DEMO: "",
+      },
+      async () => {
+        const pageRes = await fetch(`${baseUrl}/visits/${visitId}`);
+        assert.equal(pageRes.status, 200);
+        const pageHtml = await pageRes.text();
+        assert.match(pageHtml, /id="read-aloud"/);
+        assert.match(pageHtml, /Read before-you-leave list aloud/);
+        assert.match(pageHtml, /<audio id="aloud-player" hidden><\/audio>/);
+        assert.match(pageHtml, new RegExp(`/visits/${visitId}/aloud`));
+
+        const aloudRes = await fetch(`${baseUrl}/visits/${visitId}/aloud`, { method: "POST" });
+        assert.equal(aloudRes.status, 200);
+        assert.equal(aloudRes.headers.get("content-type"), "audio/wav");
+        const buf = Buffer.from(await aloudRes.arrayBuffer());
+        assert.deepEqual(buf, wavBytes);
+        assert.equal(ttsRequests.length, 1);
+        assert.equal(ttsRequests[0].url, "/api/post/speech/tts");
+        assert.equal(ttsRequests[0].headers["x-api-key"], "test-gradium-key");
+      },
+    );
+
+    // Offline flag via JAGRO_OFFLINE=1 refuses with 503
+    await withEnv(
+      {
+        GRADIUM_API_KEY: "test-gradium-key",
+        GRADIUM_BASE_URL: `http://127.0.0.1:${gradiumPort}`,
+        JAGRO_HOSTED: "",
+        JAGRO_OFFLINE: "1",
+        JAGRO_DEMO: "",
+      },
+      async () => {
+        const countBefore = ttsRequests.length;
+        const offlineRes = await fetch(`${baseUrl}/visits/${visitId}/aloud`, { method: "POST" });
+        assert.equal(offlineRes.status, 503);
+        assert.equal(ttsRequests.length, countBefore);
+      },
+    );
+
+    // Demo mode refuses /aloud with 403
+    await withEnv(
+      {
+        GRADIUM_API_KEY: "test-gradium-key",
+        GRADIUM_BASE_URL: `http://127.0.0.1:${gradiumPort}`,
+        JAGRO_HOSTED: "",
+        JAGRO_OFFLINE: "",
+        JAGRO_DEMO: "1",
+      },
+      async () => {
+        const countBefore = ttsRequests.length;
+        const demoRes = await fetch(`${baseUrl}/visits/example/aloud`, { method: "POST" });
+        assert.equal(demoRes.status, 403);
+        assert.equal(ttsRequests.length, countBefore);
+      },
+    );
+  } finally {
+    webServer.close();
+    mockGradium.close();
+    rmSync(visitDir, { recursive: true, force: true });
+  }
+});
+
+test("Vonage Verify v2 gates hosted workspace and keeps local serve and demo open", async () => {
+  const verifyRequests: { method: string; url: string; body: string }[] = [];
+  const mockVonage = createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => { body += c; });
+    req.on("end", () => {
+      verifyRequests.push({ method: req.method ?? "", url: req.url ?? "", body });
+      if (req.method === "POST" && req.url === "/v2/verify") {
+        res.writeHead(202, { "content-type": "application/json" }).end(JSON.stringify({ request_id: "req-web-123" }));
+        return;
+      }
+      if (req.method === "POST" && req.url === "/v2/verify/req-web-123") {
+        const parsed = JSON.parse(body) as { code?: string };
+        if (parsed.code === "654321") {
+          res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ status: "completed" }));
+          return;
+        }
+        res.writeHead(400, { "content-type": "application/json" }).end(JSON.stringify({ status: "invalid_code" }));
+        return;
+      }
+      res.writeHead(404).end();
+    });
+  });
+  await new Promise<void>((resolve) => mockVonage.listen(0, "127.0.0.1", resolve));
+  const vonagePort = (mockVonage.address() as { port: number }).port;
+  const { server: webServer, baseUrl } = await startWebServer();
+
+  try {
+    // Local default (JAGRO_HOSTED unset) stays open even when Vonage keys exist
+    await withEnv(
+      {
+        VONAGE_BASE_URL: `http://127.0.0.1:${vonagePort}`,
+        VONAGE_API_KEY: "v-key",
+        VONAGE_API_SECRET: "v-secret",
+        JAGRO_HOSTED: "",
+        JAGRO_DEMO: "",
+        JAGRO_OFFLINE: "",
+      },
+      async () => {
+        const localRes = await fetch(`${baseUrl}/`, { redirect: "manual" });
+        assert.equal(localRes.status, 200);
+      },
+    );
+
+    // Hosted demo stays open
+    await withEnv(
+      {
+        VONAGE_BASE_URL: `http://127.0.0.1:${vonagePort}`,
+        VONAGE_API_KEY: "v-key",
+        VONAGE_API_SECRET: "v-secret",
+        JAGRO_HOSTED: "1",
+        JAGRO_DEMO: "1",
+        JAGRO_OFFLINE: "",
+      },
+      async () => {
+        const demoRes = await fetch(`${baseUrl}/`, { redirect: "manual" });
+        assert.equal(demoRes.status, 200);
+      },
+    );
+
+    // Hosted mode with Vonage keys enforces 2FA
+    await withEnv(
+      {
+        VONAGE_BASE_URL: `http://127.0.0.1:${vonagePort}`,
+        VONAGE_API_KEY: "v-key",
+        VONAGE_API_SECRET: "v-secret",
+        SESSION_SECRET: "web-test-session-secret",
+        JAGRO_HOSTED: "1",
+        JAGRO_DEMO: "",
+        JAGRO_OFFLINE: "",
+      },
+      async () => {
+        const unauthGet = await fetch(`${baseUrl}/`, { redirect: "manual" });
+        assert.equal(unauthGet.status, 302);
+        assert.equal(unauthGet.headers.get("location"), "/login");
+
+        const unauthPost = await fetch(`${baseUrl}/visits?name=blocked`, {
+          method: "POST",
+          body: JSON.stringify({ blocks: [] }),
+        });
+        assert.equal(unauthPost.status, 401);
+
+        const faviconRes = await fetch(`${baseUrl}/favicon.svg`);
+        assert.equal(faviconRes.status, 200);
+
+        const loginFormRes = await fetch(`${baseUrl}/login`);
+        assert.equal(loginFormRes.status, 200);
+        assert.match(await loginFormRes.text(), /<title>Sign in<\/title>/);
+
+        const startRes = await fetch(`${baseUrl}/login`, {
+          method: "POST",
+          headers: { "content-type": "application/x-www-form-urlencoded" },
+          body: "phone=%2B491701234567",
+          redirect: "manual",
+        });
+        assert.equal(startRes.status, 303);
+        const verifyLoc = startRes.headers.get("location") ?? "";
+        assert.match(verifyLoc, /^\/verify\?req=req-web-123&phone=%2B491701234567$/);
+
+        const verifyFormRes = await fetch(`${baseUrl}${verifyLoc}`);
+        assert.equal(verifyFormRes.status, 200);
+        assert.match(await verifyFormRes.text(), /6-digit code/);
+
+        // Wrong code re-renders /verify with error
+        const badCodeRes = await fetch(`${baseUrl}/verify`, {
+          method: "POST",
+          headers: { "content-type": "application/x-www-form-urlencoded" },
+          body: "req=req-web-123&phone=%2B491701234567&code=000000",
+          redirect: "manual",
+        });
+        assert.equal(badCodeRes.status, 401);
+        assert.match(await badCodeRes.text(), /The code did not match\. Try again\./);
+        assert.equal(badCodeRes.headers.get("set-cookie"), null);
+
+        // Correct code sets jagro_session cookie and redirects to /
+        const goodCodeRes = await fetch(`${baseUrl}/verify`, {
+          method: "POST",
+          headers: { "content-type": "application/x-www-form-urlencoded" },
+          body: "req=req-web-123&phone=%2B491701234567&code=654321",
+          redirect: "manual",
+        });
+        assert.equal(goodCodeRes.status, 303);
+        assert.equal(goodCodeRes.headers.get("location"), "/");
+        const setCookie = goodCodeRes.headers.get("set-cookie") ?? "";
+        assert.match(setCookie, /^jagro_session=[^;]+; HttpOnly; SameSite=Lax; Path=\/$/);
+        const cookiePair = setCookie.split(";")[0];
+
+        // Authenticated GET / succeeds
+        const authedRes = await fetch(`${baseUrl}/`, {
+          headers: { cookie: cookiePair },
+          redirect: "manual",
+        });
+        assert.equal(authedRes.status, 200);
+
+        // Tampered session cookie is rejected with 302 to /login
+        const tamperedRes = await fetch(`${baseUrl}/`, {
+          headers: { cookie: "jagro_session=tampered.invalidsig" },
+          redirect: "manual",
+        });
+        assert.equal(tamperedRes.status, 302);
+        assert.equal(tamperedRes.headers.get("location"), "/login");
+      },
+    );
+  } finally {
+    webServer.close();
+    mockVonage.close();
+  }
+});
+
+test("ClickHouse saves on fill, queries overview when configured, and falls back to local files when disabled", async () => {
+  const chSql: string[] = [];
+  let failNextCh = false;
+  let chRows: { visit_id: string; visit_date: string; filled_json: string }[] = [];
+
+  const mockCh = createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => { body += c; });
+    req.on("end", () => {
+      chSql.push(body);
+      if (failNextCh) {
+        failNextCh = false;
+        res.writeHead(500, { "content-type": "text/plain" }).end("temporary clickhouse error");
+        return;
+      }
+      if (body.includes("FORMAT JSONEachRow")) {
+        const out = chRows.map((r) => JSON.stringify(r)).join("\n");
+        res.writeHead(200, { "content-type": "text/plain" }).end(out ? `${out}\n` : "");
+        return;
+      }
+      res.writeHead(200, { "content-type": "text/plain" }).end("ok\n");
+    });
+  });
+  await new Promise<void>((resolve) => mockCh.listen(0, "127.0.0.1", resolve));
+  const chPort = (mockCh.address() as { port: number }).port;
+
+  const visitId = `test-ch-${Date.now()}`;
+  const visitDir = join(ROOT, "data", "visits", visitId);
+  cpSync(join(ROOT, "fixtures", "visits", "v01"), visitDir, { recursive: true });
+  const { server: webServer, baseUrl } = await startWebServer();
+
+  try {
+    // 1. Enabled ClickHouse saves on POST /visits/:id/fill
+    await withEnv(
+      {
+        CLICKHOUSE_URL: `http://127.0.0.1:${chPort}`,
+        CLICKHOUSE_USER: "default",
+        CLICKHOUSE_PASSWORD: "ch-secret-password",
+        JAGRO_HOSTED: "",
+        JAGRO_OFFLINE: "",
+        JAGRO_DEMO: "",
+      },
+      async () => {
+        const fillRes = await fetch(`${baseUrl}/visits/${visitId}/fill`, { method: "POST", redirect: "manual" });
+        assert.equal(fillRes.status, 303);
+        assert.equal(existsSync(join(visitDir, "filled.json")), true);
+        assert.ok(chSql.some((s) => s.includes("CREATE TABLE IF NOT EXISTS jagro_visits")));
+        assert.ok(chSql.some((s) => s.includes("INSERT INTO jagro_visits") && s.includes(visitId)));
+
+        const savedFilled = JSON.parse(readFileSync(join(visitDir, "filled.json"), "utf8")) as Filled;
+        chRows = [
+          {
+            visit_id: "ch-remote-visit",
+            visit_date: "2026-11-20",
+            filled_json: JSON.stringify({ ...savedFilled, checklist: "ClickHouse Remote House", date: "2026-11-20" }),
+          },
+          {
+            visit_id: "ch-old-visit",
+            visit_date: "2026-10-01",
+            filled_json: JSON.stringify({ ...savedFilled, checklist: "ClickHouse Old House", date: "2026-10-01" }),
+          },
+        ];
+
+        // 2. Overview reads from ClickHouse and filters dates cleanly
+        chSql.length = 0;
+        const overviewRes = await fetch(`${baseUrl}/?from=2026-11-01&to=2026-11-30`);
+        assert.equal(overviewRes.status, 200);
+        const overviewHtml = await overviewRes.text();
+        assert.match(overviewHtml, /Reading from ClickHouse\./);
+        assert.match(overviewHtml, /ClickHouse Remote House/);
+        assert.equal(overviewHtml.includes("ClickHouse Old House"), false);
+        assert.ok(chSql.some((s) => s.includes("SELECT visit_id") && s.includes("visit_date >= '2026-11-01'")));
+
+        // 3. ClickHouse error on fill is non-fatal
+        failNextCh = true;
+        const fillErrRes = await fetch(`${baseUrl}/visits/${visitId}/fill`, { method: "POST", redirect: "manual" });
+        assert.equal(fillErrRes.status, 303);
+
+        // 4. Fallback to local files when ClickHouse returns 0 rows
+        chRows = [];
+        const fallbackRes = await fetch(`${baseUrl}/`);
+        assert.equal(fallbackRes.status, 200);
+        const fallbackHtml = await fallbackRes.text();
+        assert.match(fallbackHtml, /Reading from local files\./);
+        assert.match(fallbackHtml, new RegExp(`/visits/${visitId}`));
+      },
+    );
+
+    // 5. Disabled ClickHouse (empty URL) makes 0 HTTP requests and reads local files
+    await withEnv(
+      {
+        CLICKHOUSE_URL: "",
+        CLICKHOUSE_USER: "",
+        CLICKHOUSE_PASSWORD: "",
+        JAGRO_HOSTED: "",
+        JAGRO_OFFLINE: "",
+        JAGRO_DEMO: "",
+      },
+      async () => {
+        chSql.length = 0;
+        const localOverview = await fetch(`${baseUrl}/`);
+        assert.equal(localOverview.status, 200);
+        const localHtml = await localOverview.text();
+        assert.match(localHtml, /Reading from local files\./);
+        assert.equal(chSql.length, 0);
+      },
+    );
+  } finally {
+    webServer.close();
+    mockCh.close();
+    rmSync(visitDir, { recursive: true, force: true });
   }
 });

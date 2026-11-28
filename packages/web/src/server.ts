@@ -18,7 +18,22 @@ import type { Score } from "../../pipeline/src/score.ts";
 import { readTemplateMapping } from "../../pipeline/src/stages.ts";
 import type { Checklist, Evidence, Filled, FilledItem, Flag, Item } from "../../pipeline/src/types.ts";
 import { loadVisit } from "../../pipeline/src/visit.ts";
-import { endpointFor } from "../../providers/src/index.ts";
+import {
+  beforeYouLeaveSpeech,
+  checkVerify,
+  clickhouseStatus,
+  endpointFor,
+  ensureClickHouseTables,
+  getSessionSecret,
+  gradiumStatus,
+  loadVisitsFromClickHouse,
+  saveVisitToClickHouse,
+  signSession,
+  startVerify,
+  synthesizeSpeech,
+  verifySession,
+  vonageStatus,
+} from "../../providers/src/index.ts";
 import { drawnState, WORDMARK } from "./brand.ts";
 import { beforeYouLeave, dashboardHtml, designHtml, summarize, type VisitRecord } from "./dashboard.ts";
 
@@ -28,9 +43,11 @@ const MAX_UPLOAD = 15 * 1024 * 1024;
 const argv = process.argv.slice(2);
 const PORT = Number(argv[argv.indexOf("--port") + 1]) || Number(process.env.PORT) || 4173;
 const OFFLINE = argv.includes("--offline");
+const isOffline = () => OFFLINE || process.env.JAGRO_OFFLINE === "1";
 const isDemo = () => argv.includes("--demo") || process.env.JAGRO_DEMO === "1";
 // Local by default. Set HOST=0.0.0.0 only inside a container or behind your own access control: there is no sign-in.
 const HOST = process.env.HOST || "127.0.0.1";
+const isHosted = () => (HOST !== "127.0.0.1" && HOST !== "localhost") || process.env.JAGRO_HOSTED === "1";
 // Type version B: set JAGRO_TYPE=outfit to use the self-hosted Outfit typeface. Unset, the workspace uses device fonts.
 const OUTFIT = process.env.JAGRO_TYPE === "outfit" && existsSync(join(ROOT, "design", "fonts", "outfit-variable.woff2"));
 const IMAGE = /\.(jpe?g|png|webp|heic)$/i;
@@ -141,9 +158,40 @@ export function loadAll(): VisitRecord[] {
 }
 
 function modeLine(): string {
-  if (OFFLINE) return "Offline. Only saved results are used and nothing leaves this machine.";
+  if (isOffline()) return "Offline. Only saved results are used and nothing leaves this machine.";
   const ep = endpointFor("perceive");
   return ep.ok ? `Awake. Reading new photos in ${ep.mode} mode at ${new URL(ep.baseUrl).host}.` : `Models are switched off. ${ep.reason} Saved results still open.`;
+}
+
+/** Renders the phone sign-in page for hosted Vonage 2FA. */
+function loginPage(error = "", phone = ""): string {
+  return page(
+    "Sign in",
+    `<h1>Sign in</h1>
+<p class="muted">Enter your phone number to receive a 6-digit verification code by SMS.</p>
+${error ? `<p class="notice" role="alert">${esc(error)}</p>` : ""}
+<form class="panel" method="post" action="/login">
+<div class="field"><label for="phone">Phone number</label><input type="text" id="phone" name="phone" inputmode="tel" autocomplete="tel" placeholder="+491701234567" value="${esc(phone)}" required></div>
+<button class="primary" type="submit">Send code</button>
+</form>`,
+  );
+}
+
+/** Renders the 6-digit SMS code verification page for hosted Vonage 2FA. */
+function verifyPage(requestId: string, phone = "", error = ""): string {
+  return page(
+    "Verify code",
+    `<h1>Enter verification code</h1>
+<p class="muted">${phone ? `Enter the 6-digit code sent to ${esc(phone)}.` : "Enter the 6-digit code sent to your phone."}</p>
+${error ? `<p class="notice" role="alert">${esc(error)}</p>` : ""}
+<form class="panel" method="post" action="/verify">
+<input type="hidden" name="req" value="${esc(requestId)}">
+<input type="hidden" name="phone" value="${esc(phone)}">
+<div class="field"><label for="code">6-digit code</label><input type="text" id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></div>
+<button class="primary" type="submit">Verify</button>
+</form>
+<p><a href="/login">Use a different phone number</a></p>`,
+  );
 }
 
 function visitsPage(notice = ""): string {
@@ -327,6 +375,7 @@ function visitPage(id: string, dir: string, notice = ""): string {
   const filled = loadVisitFilled(id, dir);
   let result = `<p>Nothing filled yet. Add your photos and the transcript, then fill the checklist.</p>`;
   let band = "";
+  let aloud = "";
   if (filled) {
     const all = filled.order.map((k) => [k, filled.items[k]] as const);
     const answers = all.filter(([, i]) => i.type !== "Signature");
@@ -344,6 +393,9 @@ function visitPage(id: string, dir: string, notice = ""): string {
       return `<li><span class="state ${f.level === "high" ? "severe" : f.level === "medium" ? "mild" : "ok"}">${f.level === "high" ? "High" : f.level === "medium" ? "Medium" : "Low"}</span><div><p>${esc(f.text)}</p><ul>${f.evidence.map((e) => evidenceHtml(e, id)).join("")}</ul>${f.source ? `<p class="reason">Rule source: ${esc(f.source)}</p>` : ""}<div style="margin-top:var(--space-1)">${seenStatus}</div></div></li>`;
     }).join("");
     band = beforeYouLeave(filled);
+    if (!isOffline() && !isDemo() && gradiumStatus().ok) {
+      aloud = `<div class="row" style="margin-bottom:var(--space-2)"><button type="button" id="read-aloud">Read before-you-leave list aloud</button><span id="aloud-msg" class="muted" role="status"></span><audio id="aloud-player" hidden></audio></div>`;
+    }
     result = `<p class="muted">${count("filled")} filled, ${count("conflict")} conflict, ${count("needs human")} need a person, ${count("missing")} missing${sigs ? `, ${sigs} ${sigs === 1 ? "signature" : "signatures"}` : ""}.</p>
 <h2>Flags for the planner</h2>${flags ? `<ul class="flags">${flags}</ul>` : `<p class="muted">No flags.</p>`}
 <h2>Needs your attention</h2>${open.length ? table(open, "open-") : `<p class="muted">Nothing left open.</p>`}
@@ -352,7 +404,7 @@ function visitPage(id: string, dir: string, notice = ""): string {
   }
   return page(`Visit ${id}`, `${notice ? `<p class="notice" role="status">${esc(notice)}</p>` : ""}
 <p><a href="/visits">All visits</a></p><h1>${esc(checklist.name ?? id)}</h1>
-${band}<p class="note">${esc(modeLine())}</p>
+${band}${aloud}<p class="note">${esc(modeLine())}</p>
 <div class="panel"><div class="row">
 <div><label for="photos">Add photos</label><input type="file" id="photos" accept="image/*" multiple></div>
 <div><label for="transcript">${hasTranscript ? "Replace the transcript (JSON)" : "Add the transcript (JSON)"}</label><input type="file" id="transcript" accept="application/json,.json"></div>
@@ -373,6 +425,29 @@ async function send(input, url) {
 }
 document.getElementById("photos").addEventListener("change", (e) => send(e.target, (f) => "/visits/${esc(id)}/photos/" + encodeURIComponent(f.name)));
 document.getElementById("transcript").addEventListener("change", (e) => send(e.target, () => "/visits/${esc(id)}/transcript"));
+const readAloudBtn = document.getElementById("read-aloud");
+if (readAloudBtn) {
+  readAloudBtn.addEventListener("click", async () => {
+    const player = document.getElementById("aloud-player");
+    const msg = document.getElementById("aloud-msg");
+    readAloudBtn.disabled = true;
+    if (msg) msg.textContent = "Preparing audio...";
+    try {
+      const res = await fetch("/visits/${esc(id)}/aloud", { method: "POST" });
+      if (!res.ok) { if (msg) msg.textContent = await res.text(); return; }
+      const blob = await res.blob();
+      if (player.src && player.src.startsWith("blob:")) URL.revokeObjectURL(player.src);
+      player.src = URL.createObjectURL(blob);
+      player.hidden = false;
+      if (msg) msg.textContent = "";
+      await player.play();
+    } catch {
+      if (msg) msg.textContent = "Could not play audio.";
+    } finally {
+      readAloudBtn.disabled = false;
+    }
+  });
+}
 </script>`, "/visits");
 }
 
@@ -382,13 +457,61 @@ async function runFill(dir: string, overrides: Record<string, unknown>, offline:
   const sOverrides = slotOverrides ?? previous?.slotOverrides;
   const sFlags = seenFlags ?? previous?.seenFlags;
   const date = previous?.date;
-  const filled = await fill(rel(dir), { offline: offline || OFFLINE, overrides, slotOverrides: sOverrides, seenFlags: sFlags, date });
+  const filled = await fill(rel(dir), { offline: offline || isOffline(), overrides, slotOverrides: sOverrides, seenFlags: sFlags, date });
   writeFileSync(fPath, JSON.stringify(filled, null, 2));
   return filled;
 }
 
+/** Saves a filled visit to ClickHouse when enabled, logging failures without breaking the fill. */
+async function syncVisitToClickHouse(id: string, dir: string, filled: Filled): Promise<void> {
+  if (isOffline() || isDemo() || !clickhouseStatus().ok) return;
+  try {
+    let visitDate = filled.date;
+    if (!visitDate) {
+      try { visitDate = statSync(join(dir, "checklist.json")).mtime.toISOString().slice(0, 10); } catch {}
+    }
+    await ensureClickHouseTables();
+    await saveVisitToClickHouse(id, visitDate ?? new Date().toISOString().slice(0, 10), filled);
+  } catch (err) {
+    console.error(`ClickHouse save warning for ${id}: ${(err as Error).message}`);
+  }
+}
+
+/** Loads visits for the overview queue from ClickHouse when available, falling back to local files. */
+async function loadOverviewVisits(from: string, to: string): Promise<{ visits: VisitRecord[]; sourceNote: string }> {
+  let visits: VisitRecord[] | null = null;
+  let fromClickHouse = false;
+  if (!isOffline() && !isDemo() && clickhouseStatus().ok) {
+    try {
+      const rows = await loadVisitsFromClickHouse({
+        from: from || undefined,
+        to: to || undefined,
+      });
+      if (rows.length > 0) {
+        visits = rows.map((r) => ({ id: r.id, date: r.date, filled: r.filled }));
+        fromClickHouse = true;
+      }
+    } catch (err) {
+      console.error(`ClickHouse query warning: ${(err as Error).message}`);
+    }
+  }
+  if (!visits) {
+    visits = loadAll();
+  }
+  if (from || to) {
+    visits = visits.filter((v) => {
+      const d = v.filled?.date ?? v.date ?? new Date().toISOString().slice(0, 10);
+      if (from && d < from) return false;
+      if (to && d > to) return false;
+      return true;
+    });
+  }
+  const sourceNote = fromClickHouse ? "Reading from ClickHouse." : "Reading from local files.";
+  return { visits, sourceNote };
+}
+
 function send(res: ServerResponse, status: number, body: string | Buffer, type = "text/html; charset=utf-8", extra: Record<string, string> = {}): void {
-  res.writeHead(status, { "content-type": type, "x-content-type-options": "nosniff", "content-security-policy": "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self'", ...extra }).end(body);
+  res.writeHead(status, { "content-type": type, "x-content-type-options": "nosniff", "content-security-policy": "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self'; media-src 'self' blob:", ...extra }).end(body);
 }
 const json = (res: ServerResponse, status: number, data: unknown) => send(res, status, JSON.stringify(data), "application/json");
 const redirect = (res: ServerResponse, to: string) => send(res, 303, "", "text/plain", { location: to });
@@ -413,19 +536,63 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
     const origin = req.headers.origin;
     if (origin && new URL(origin).host !== req.headers.host) return json(res, 403, { error: "That request came from another site and was refused." });
   }
+  const authEnabled = !isOffline() && vonageStatus({ hosted: isHosted(), demo: isDemo() }).enabled;
+  if (path[0] === "login" && path.length === 1) {
+    if (!authEnabled) return redirect(res, "/");
+    if (method === "GET") return send(res, 200, loginPage());
+    if (method === "POST") {
+      const form = new URLSearchParams((await readBody(req)).toString("utf8"));
+      const phone = (form.get("phone") ?? "").trim();
+      if (!phone) return send(res, 400, loginPage("Enter your phone number.", phone));
+      try {
+        const { requestId } = await startVerify(phone);
+        return redirect(res, `/verify?req=${encodeURIComponent(requestId)}&phone=${encodeURIComponent(phone)}`);
+      } catch (err) {
+        return send(res, 502, loginPage((err as Error).message, phone));
+      }
+    }
+    return send(res, 405, "That action is not available here.", "text/plain");
+  }
+  if (path[0] === "verify" && path.length === 1) {
+    if (!authEnabled) return redirect(res, "/");
+    if (method === "GET") {
+      return send(res, 200, verifyPage(url.searchParams.get("req") ?? "", url.searchParams.get("phone") ?? ""));
+    }
+    if (method === "POST") {
+      const form = new URLSearchParams((await readBody(req)).toString("utf8"));
+      const reqId = (form.get("req") ?? "").trim();
+      const phone = (form.get("phone") ?? "").trim();
+      const code = (form.get("code") ?? "").trim();
+      if (!reqId || !code) return send(res, 400, verifyPage(reqId, phone, "Enter the 6-digit code."));
+      try {
+        const result = await checkVerify(reqId, code);
+        if (result.verified) {
+          const token = signSession({ phone, verified: true, exp: Date.now() + 7 * 24 * 60 * 60 * 1000 }, getSessionSecret());
+          return send(res, 303, "", "text/plain", {
+            location: "/",
+            "set-cookie": `jagro_session=${token}; HttpOnly; SameSite=Lax; Path=/`,
+          });
+        }
+        return send(res, 401, verifyPage(reqId, phone, "The code did not match. Try again."));
+      } catch {
+        return send(res, 502, verifyPage(reqId, phone, "The verification service could not be reached. Try again."));
+      }
+    }
+    return send(res, 405, "That action is not available here.", "text/plain");
+  }
+  const isPublicAsset = path.join("/") === "favicon.svg" || (path[0] === "design" && path[1] === "fonts");
+  if (authEnabled && !isPublicAsset) {
+    const session = verifySession(req.headers.cookie ?? "", getSessionSecret());
+    if (!session) {
+      if (method === "GET") return send(res, 302, "", "text/plain", { location: "/login" });
+      return json(res, 401, { error: "Sign in required." });
+    }
+  }
   if (method === "GET" && path.length === 0) {
     const from = url.searchParams.get("from") ?? "";
     const to = url.searchParams.get("to") ?? "";
-    let all = loadAll();
-    if (from || to) {
-      all = all.filter((v) => {
-        const d = v.filled?.date ?? v.date ?? new Date().toISOString().slice(0, 10);
-        if (from && d < from) return false;
-        if (to && d > to) return false;
-        return true;
-      });
-    }
-    return send(res, 200, page("Jagro overview", dashboardHtml(summarize(all), modeLine(), isDemo(), from, to), "/"));
+    const { visits, sourceNote } = await loadOverviewVisits(from, to);
+    return send(res, 200, page("Jagro overview", dashboardHtml(summarize(visits), `${modeLine()} ${sourceNote}`, isDemo(), from, to), "/"));
   }
   if (method === "GET" && path[0] === "results" && path.length === 1) return send(res, 200, resultsPage());
   if (method === "GET" && path[0] === "design" && path.length === 1) return send(res, 200, page("Jagro design system", designHtml(readFileSync(join(ROOT, "design", "tokens.css"), "utf8")), "/design"));
@@ -530,10 +697,28 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
     return redirect(res, `/visits/${id}#flags`);
   }
 
+  if (method === "POST" && path.length === 3 && path[2] === "aloud") {
+    if (isDemo()) return denyDemo(req, res);
+    if (isOffline()) return send(res, 503, "Text-to-speech is switched off in offline mode.", "text/plain");
+    const status = gradiumStatus();
+    if (!status.ok) return send(res, 503, status.reason, "text/plain");
+    const filled = loadVisitFilled(id, dir);
+    if (!filled) return send(res, 404, "Visit is not filled yet.", "text/plain");
+    const text = beforeYouLeaveSpeech(filled);
+    try {
+      const { audio } = await synthesizeSpeech(text, join(dir, ".cache", "gradium"));
+      return send(res, 200, audio, "audio/wav");
+    } catch (err) {
+      return send(res, 503, (err as Error).message, "text/plain");
+    }
+  }
+
   const previous = existsSync(join(dir, "filled.json")) ? (JSON.parse(readFileSync(join(dir, "filled.json"), "utf8")) as Filled) : null;
   if (method === "POST" && path[2] === "fill") {
     if (isDemo()) return denyDemo(req, res);
-    try { await runFill(dir, previous?.overrides ?? {}, false); } catch (e) { return redirect(res, `/visits/${id}?notice=${encodeURIComponent(`${(e as Error).message} Your files are saved. Nothing else changed.`)}`); }
+    let filled: Filled;
+    try { filled = await runFill(dir, previous?.overrides ?? {}, false); } catch (e) { return redirect(res, `/visits/${id}?notice=${encodeURIComponent(`${(e as Error).message} Your files are saved. Nothing else changed.`)}`); }
+    await syncVisitToClickHouse(id, dir, filled);
     return redirect(res, `/visits/${id}`);
   }
   if (method === "POST" && path[2] === "correct") {
