@@ -5,9 +5,21 @@ set -u
 export LC_ALL=C.UTF-8
 cd "$(dirname "$0")/.."
 status=0
-files=$( (git ls-files '*.md' '*.html' '*.tsx' '*.ts' 2>/dev/null || find . -name '*.md' -o -name '*.html') | grep -v -e '^fixtures/' -e '^./fixtures/' -e 'knowledge/' -e 'node_modules/')
+files=$( (git ls-files '*.md' '*.html' '*.tsx' '*.ts' 2>/dev/null || find . -name '*.md' -o -name '*.html') | grep -v -e '^fixtures/' -e '^./fixtures/' -e 'knowledge/' -e 'node_modules/' -e '\.agents/skills/' -e 'graphify-out/')
 # em dash, en dash, arrows, box drawing, common emoji ranges
-if grep -nP '[\x{2014}\x{2013}\x{2190}-\x{21FF}\x{2500}-\x{257F}\x{2600}-\x{27BF}\x{1F300}-\x{1FAFF}]' $files; then
+if python3 -c '
+import pathlib, re, sys
+rx = re.compile(r"[\u2014\u2013\u2190-\u21FF\u2500-\u257F\u2600-\u27BF\U0001F300-\U0001FAFF]")
+hit = False
+for arg in sys.argv[1:]:
+    p = pathlib.Path(arg)
+    if not p.is_file(): continue
+    for i, line in enumerate(p.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+        if rx.search(line):
+            print(f"{arg}:{i}:{line}")
+            hit = True
+sys.exit(0 if hit else 1)
+' $files; then
   echo "Banned character found (dash, arrow or emoji)."; status=1
 fi
 if grep -niE "seamless|cutting-edge|revolutioni|game.chang|unlock the|delve|in today's|it's not just|elevate your|supercharge" $files \
