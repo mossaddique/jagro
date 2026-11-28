@@ -1,0 +1,9 @@
+{
+  "about": "Hedged customer statements stay as needs human rather than confident filled answers.",
+  "items": {
+    "listed_building": { "value": "Yes", "status": "needs human" },
+    "timing": { "value": "In 2-3 months", "status": "needs human" },
+    "ownership": { "value": "Owner and primary residence", "status": "filled" }
+  },
+  "flags": []
+}

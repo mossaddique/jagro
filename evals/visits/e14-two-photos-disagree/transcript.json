@@ -1,0 +1,17 @@
+{
+  "meetingName": "e14-two-photos-disagree",
+  "segments": [
+    {
+      "speaker": "customer",
+      "text": "Hi, I am the owner and this is my primary residence. The building is not listed. We want to do this in 2-3 months."
+    },
+    {
+      "speaker": "customer",
+      "text": "We are interested in PV and a Battery."
+    },
+    {
+      "speaker": "customer",
+      "text": "Here are two photos of the roof surfaces."
+    }
+  ]
+}

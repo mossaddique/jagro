@@ -1,0 +1,17 @@
+{
+  "meetingName": "e13-hedged-speaker",
+  "segments": [
+    {
+      "speaker": "customer",
+      "text": "I think I'm the owner. It's probably a listed building. We might do this in a few months."
+    },
+    {
+      "speaker": "customer",
+      "text": "We probably want PV."
+    },
+    {
+      "speaker": "customer",
+      "text": "Here is a roof photo."
+    }
+  ]
+}

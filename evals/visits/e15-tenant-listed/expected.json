@@ -1,0 +1,10 @@
+{
+  "about": "Tenant in a listed building with missing roof and house connection photos.",
+  "items": {
+    "interests": { "value": ["Heat pump"], "status": "filled" },
+    "ownership": { "value": "Not the owner", "status": "filled" },
+    "listed_building": { "value": "Yes", "status": "filled" },
+    "roof_photos": { "value": [], "status": "missing" }
+  },
+  "flags": ["listed", "not the owner", "house connection"]
+}

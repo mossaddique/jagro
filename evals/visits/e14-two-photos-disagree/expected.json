@@ -1,0 +1,11 @@
+{
+  "about": "Two roof photos showing beaver tail vs pantiles conflict, proposing the first photo value.",
+  "items": {
+    "interests": { "value": ["PV", "Battery"], "status": "filled" },
+    "ownership": { "value": "Owner and primary residence", "status": "filled" },
+    "listed_building": { "value": "No", "status": "filled" },
+    "timing": { "value": "In 2-3 months", "status": "filled" },
+    "roof_tile_type": { "value": "Beaver tail", "status": "conflict" }
+  },
+  "flags": ["conflict"]
+}

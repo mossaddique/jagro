@@ -1,0 +1,13 @@
+{
+  "about": "Old meter cabinet triggers high meter cabinet flag and fills meter_cabinet_replacement Yes.",
+  "items": {
+    "interests": { "value": ["PV", "Battery"], "status": "filled" },
+    "ownership": { "value": "Owner and primary residence", "status": "filled" },
+    "listed_building": { "value": "No", "status": "filled" },
+    "timing": { "value": "In 2-3 months", "status": "filled" },
+    "meter_cabinet_replacement": { "value": "Yes", "status": "filled" },
+    "roof_photos": { "value": ["roof_01.jpg"], "status": "filled" },
+    "meter_cabinet_photos": { "value": ["cabinet_01.jpg"], "status": "filled" }
+  },
+  "flags": ["meter cabinet"]
+}

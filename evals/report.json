@@ -1,14 +1,143 @@
 {
-  "visits": 6,
-  "items": 40,
-  "correct_value": 40,
-  "correct_status": 40,
-  "conflicts_planted": 1,
+  "visits": 18,
+  "items": 51,
+  "correct_value": 45,
+  "correct_status": 44,
+  "conflicts_planted": 4,
   "conflicts_found": 1,
-  "flags_expected": 12,
-  "flags_found": 12,
+  "flags_expected": 26,
+  "flags_found": 24,
   "flags_extra": 0,
   "filled_without_evidence": 0,
-  "model_calls": 0,
-  "failures": []
+  "model_calls": 58,
+  "failures": [
+    {
+      "visit": "e01-modern-home",
+      "item": "roof_tile_type",
+      "expected": {
+        "value": "Pantile",
+        "status": "filled"
+      },
+      "got": {
+        "value": "Pantile",
+        "status": "needs human"
+      }
+    },
+    {
+      "visit": "e01-modern-home",
+      "item": "meter_cabinet_replacement",
+      "expected": {
+        "value": "No",
+        "status": "filled"
+      },
+      "got": {
+        "value": "No",
+        "status": "needs human"
+      }
+    },
+    {
+      "visit": "e03-photos-disagree",
+      "item": "roof_tile_type",
+      "expected": {
+        "value": "Beaver tail",
+        "status": "conflict"
+      },
+      "got": {
+        "value": "Beaver tail",
+        "status": "needs human"
+      }
+    },
+    {
+      "visit": "e04-photos-only",
+      "item": "roof_tile_type",
+      "expected": {
+        "value": "Other",
+        "status": "filled"
+      },
+      "got": {
+        "value": "Other",
+        "status": "needs human"
+      }
+    },
+    {
+      "visit": "e04-photos-only",
+      "item": "meter_cabinet_replacement",
+      "expected": {
+        "value": "Yes",
+        "status": "filled"
+      },
+      "got": {
+        "value": "Yes",
+        "status": "needs human"
+      }
+    },
+    {
+      "visit": "e11-photo-transcript-conflict",
+      "item": "roof_tile_type",
+      "expected": {
+        "status": "conflict"
+      },
+      "got": {
+        "value": "Pantile",
+        "status": "conflict"
+      }
+    },
+    {
+      "visit": "e13-hedged-speaker",
+      "item": "listed_building",
+      "expected": {
+        "status": "needs human"
+      },
+      "got": {
+        "value": "Yes",
+        "status": "needs human"
+      }
+    },
+    {
+      "visit": "e13-hedged-speaker",
+      "item": "timing",
+      "expected": {
+        "status": "needs human"
+      },
+      "got": {
+        "value": "In 2-3 months",
+        "status": "needs human"
+      }
+    },
+    {
+      "visit": "e14-two-photos-disagree",
+      "item": "roof_tile_type",
+      "expected": {
+        "status": "conflict"
+      },
+      "got": {
+        "value": "Beaver tail",
+        "status": "needs human"
+      }
+    },
+    {
+      "visit": "e17-pitch-conflict-reonic",
+      "item": "pitch_angle",
+      "expected": {
+        "status": "conflict"
+      },
+      "got": {
+        "value": "> 30 deg",
+        "status": "needs human"
+      }
+    },
+    {
+      "visit": "e17-pitch-conflict-reonic",
+      "item": "existing_solar",
+      "expected": {
+        "status": "filled"
+      },
+      "got": {
+        "value": [
+          "Solar thermal"
+        ],
+        "status": "filled"
+      }
+    }
+  ]
 }

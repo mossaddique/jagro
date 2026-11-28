@@ -1,0 +1,10 @@
+{
+  "about": "Gravel flat roof, screw-fuse cabinet, and close neighbour distance edge cases.",
+  "items": {
+    "interests": { "value": ["PV", "Battery", "Heat pump"], "status": "filled" },
+    "roof_tile_type": { "value": "Other", "status": "filled" },
+    "meter_cabinet_replacement": { "value": "Yes", "status": "filled" },
+    "hp_neighbour_distance": { "value": "< 5 m", "status": "filled" }
+  },
+  "flags": ["neighbour", "meter cabinet"]
+}

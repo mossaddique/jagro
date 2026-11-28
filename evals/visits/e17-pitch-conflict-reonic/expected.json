@@ -1,0 +1,9 @@
+{
+  "about": "Custom unmapped checklist exercises Stage 0 template mapping and roof pitch conflict preservation.",
+  "items": {
+    "pitch_angle": { "value": "> 30 deg", "status": "conflict" },
+    "roof_covering": { "value": "Frankfurt pan", "status": "filled" },
+    "existing_solar": { "value": ["Solar thermal"], "status": "filled" }
+  },
+  "flags": ["conflict"]
+}
