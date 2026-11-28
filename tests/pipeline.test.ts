@@ -247,3 +247,14 @@ test("applyVerifyChecks downgrades filled answers on not_supported or cannot_tel
   assert.equal(items.b.status, "needs human");
   assert.equal(items.c.status, "conflict");
 });
+
+test("gravel and membrane flat roofs map to Other without conflicting with matching transcript phrasing", () => {
+  const { mapping } = loadConfig();
+  const list = one([radio("t", "Tile type", ["Beaver tail", "Flat tile", "Frankfurt", "Pantile", "Other"])]);
+  const { items } = reconcile(visit(list, [
+    photoFact("roof_covering", "gravel", 0.95),
+    saidFact("roof_covering", "flat gravel roof", 0.9),
+  ]), mapping);
+  assert.equal(items.t.status, "filled");
+  assert.equal(items.t.value, "Other");
+});

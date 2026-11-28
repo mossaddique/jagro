@@ -283,7 +283,10 @@
             "eternit",
             "slate",
             "metal",
-            "bitumen"
+            "bitumen",
+            "gravel",
+            "epdm",
+            "membrane"
           ],
           "part": [
             "other"
