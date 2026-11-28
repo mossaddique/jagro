@@ -1,0 +1,24 @@
+{
+  "checks": [
+    {
+      "item": "interests",
+      "verdict": "supported",
+      "reason": "The customer explicitly stated that they want PV and a heat pump."
+    },
+    {
+      "item": "ownership",
+      "verdict": "supported",
+      "reason": "The customer stated that they are a tenant, which confirms they are not the owner."
+    },
+    {
+      "item": "listed_building",
+      "verdict": "supported",
+      "reason": "The customer explicitly mentioned that the building is a listed heritage site."
+    },
+    {
+      "item": "timing",
+      "verdict": "supported",
+      "reason": "The customer directly stated the timeframe of 2-3 months."
+    }
+  ]
+}

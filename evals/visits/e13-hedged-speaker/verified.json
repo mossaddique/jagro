@@ -1,0 +1,9 @@
+{
+  "checks": [
+    {
+      "item": "roof_tile_type",
+      "verdict": "supported",
+      "reason": "The roof in roof_01.jpg is visibly covered with S-shaped undulating clay tiles characteristic of pantiles."
+    }
+  ]
+}

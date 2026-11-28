@@ -1,0 +1,19 @@
+{
+  "category": "meter_cabinet",
+  "observations": [
+    {
+      "fact": "meter_reading_kwh",
+      "value": "48312.7",
+      "confidence": 0.99
+    },
+    {
+      "fact": "meter_count",
+      "value": 1,
+      "confidence": 0.65
+    }
+  ],
+  "quality": {
+    "blur": false,
+    "usable": true
+  }
+}

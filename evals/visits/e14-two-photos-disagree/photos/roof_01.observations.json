@@ -1,0 +1,19 @@
+{
+  "category": "roof",
+  "observations": [
+    {
+      "fact": "roof_covering",
+      "value": "beaver tail clay tiles",
+      "confidence": 0.95
+    },
+    {
+      "fact": "roof_pitch",
+      "value": "45 degrees",
+      "confidence": 0.65
+    }
+  ],
+  "quality": {
+    "blur": false,
+    "usable": true
+  }
+}

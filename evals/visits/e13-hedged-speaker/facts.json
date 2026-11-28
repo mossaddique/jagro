@@ -1,0 +1,40 @@
+{
+  "facts": [
+    {
+      "key": "ownership",
+      "value": "owner_occupier",
+      "segment": 0,
+      "quote": "I think I'm the owner.",
+      "confidence": 0.5,
+      "hedged": true
+    },
+    {
+      "key": "listed_building",
+      "value": true,
+      "segment": 0,
+      "quote": "It's probably a listed building.",
+      "confidence": 0.6,
+      "hedged": true
+    },
+    {
+      "key": "timing",
+      "value": "2-3 months",
+      "segment": 0,
+      "quote": "We might do this in a few months.",
+      "confidence": 0.5,
+      "hedged": true
+    },
+    {
+      "key": "interests",
+      "value": [
+        "pv"
+      ],
+      "segment": 1,
+      "quote": "We probably want PV.",
+      "confidence": 0.6,
+      "hedged": true
+    }
+  ],
+  "dropped": 0,
+  "sent": 3
+}

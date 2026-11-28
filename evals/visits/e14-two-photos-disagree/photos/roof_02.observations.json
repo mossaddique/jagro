@@ -1,0 +1,29 @@
+{
+  "category": "roof",
+  "observations": [
+    {
+      "fact": "roof_covering",
+      "value": "clay pantiles",
+      "confidence": 0.75
+    },
+    {
+      "fact": "roof_obstacle",
+      "value": "dormer",
+      "confidence": 0.98
+    },
+    {
+      "fact": "roof_obstacle",
+      "value": "satellite dish",
+      "confidence": 0.98
+    },
+    {
+      "fact": "property_type",
+      "value": "single-family",
+      "confidence": 0.85
+    }
+  ],
+  "quality": {
+    "blur": false,
+    "usable": true
+  }
+}

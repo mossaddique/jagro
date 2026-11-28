@@ -1,0 +1,34 @@
+{
+  "category": "roof",
+  "observations": [
+    {
+      "fact": "roof_covering",
+      "value": "Frankfurt pan concrete tiles",
+      "confidence": 0.85
+    },
+    {
+      "fact": "roof_obstacle",
+      "value": "chimney",
+      "confidence": 0.98
+    },
+    {
+      "fact": "existing_system",
+      "value": "solar thermal",
+      "confidence": 0.95
+    },
+    {
+      "fact": "roof_pitch",
+      "value": "45 degrees",
+      "confidence": 0.65
+    },
+    {
+      "fact": "property_type",
+      "value": "single-family",
+      "confidence": 0.95
+    }
+  ],
+  "quality": {
+    "blur": false,
+    "usable": true
+  }
+}

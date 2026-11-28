@@ -1,0 +1,41 @@
+{
+  "facts": [
+    {
+      "key": "ownership",
+      "value": "tenant",
+      "segment": 0,
+      "quote": "I am just a tenant here.",
+      "confidence": 1,
+      "hedged": false
+    },
+    {
+      "key": "listed_building",
+      "value": true,
+      "segment": 0,
+      "quote": "the building is a listed heritage site.",
+      "confidence": 1,
+      "hedged": false
+    },
+    {
+      "key": "interests",
+      "value": [
+        "pv",
+        "heat pump"
+      ],
+      "segment": 0,
+      "quote": "We want PV and a heat pump",
+      "confidence": 1,
+      "hedged": false
+    },
+    {
+      "key": "timing",
+      "value": "2-3 months",
+      "segment": 0,
+      "quote": "in 2-3 months.",
+      "confidence": 1,
+      "hedged": false
+    }
+  ],
+  "dropped": 0,
+  "sent": 1
+}

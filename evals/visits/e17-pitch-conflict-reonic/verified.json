@@ -1,0 +1,19 @@
+{
+  "checks": [
+    {
+      "item": "pitch_angle",
+      "verdict": "not_supported",
+      "reason": "The customer explicitly stated that the roof inclination is 28 degrees, which contradicts the proposed value of greater than 30 degrees."
+    },
+    {
+      "item": "roof_covering",
+      "verdict": "supported",
+      "reason": "The close-up in roof_02.jpg clearly shows concrete interlocking tiles with the characteristic flat pan and rounded roll profile of a Frankfurt pan."
+    },
+    {
+      "item": "existing_solar",
+      "verdict": "supported",
+      "reason": "Photo roof_01.jpg shows two solar thermal flat-plate collectors with visible fluid piping mounted on the roof."
+    }
+  ]
+}

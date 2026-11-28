@@ -1,0 +1,24 @@
+{
+  "category": "meter_cabinet",
+  "observations": [
+    {
+      "fact": "meter_count",
+      "value": 1,
+      "confidence": 0.85
+    },
+    {
+      "fact": "cabinet_backing",
+      "value": "plastic/metal enclosure",
+      "confidence": 0.8
+    },
+    {
+      "fact": "nameplate_text",
+      "value": "eBZ",
+      "confidence": 0.9
+    }
+  ],
+  "quality": {
+    "blur": false,
+    "usable": false
+  }
+}

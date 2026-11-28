@@ -1,0 +1,39 @@
+{
+  "checks": [
+    {
+      "item": "interests",
+      "verdict": "supported",
+      "reason": "The customer explicitly stated interest in PV, battery, and heat pump."
+    },
+    {
+      "item": "ownership",
+      "verdict": "cannot_tell",
+      "reason": "The customer stated they are the owner, which does not confirm whether the property is also their primary residence."
+    },
+    {
+      "item": "listed_building",
+      "verdict": "supported",
+      "reason": "The customer explicitly stated that the building is not listed."
+    },
+    {
+      "item": "timing",
+      "verdict": "supported",
+      "reason": "The customer explicitly stated a timeframe of 2-3 months."
+    },
+    {
+      "item": "roof_tile_type",
+      "verdict": "supported",
+      "reason": "Both the customer's statement and the photo confirm a flat gravel roof without standard roof tiles, fitting 'Other'."
+    },
+    {
+      "item": "meter_cabinet_replacement",
+      "verdict": "supported",
+      "reason": "The photo shows an outdated open-panel electrical setup with an analog Ferraris meter and old ceramic fuses, which requires replacement for modern PV and heat pump installations."
+    },
+    {
+      "item": "hp_neighbour_distance",
+      "verdict": "supported",
+      "reason": "The customer stated the distance to the neighbour is about 3 meters, and the garden photo shows the marked location near the boundary fence, supporting '< 5 m'."
+    }
+  ]
+}
