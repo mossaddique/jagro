@@ -5,7 +5,9 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { endpointFor } from "../../providers/src/index.ts";
-import { fill } from "./fill.ts";
+import { walk } from "./checklist.ts";
+import { fill, loadConfig } from "./fill.ts";
+import { loadVisit } from "./visit.ts";
 
 const norm = (v: unknown) => (Array.isArray(v) ? v : v === null || v === undefined ? [] : [v]).map((x) => String(x).toLowerCase()).sort().join("|");
 
@@ -19,12 +21,24 @@ export type Score = {
 export async function score(dir: string, opts: { live?: boolean } = {}): Promise<Score> {
   const s: Score = { visits: 0, items: 0, correct_value: 0, correct_status: 0, conflicts_planted: 0, conflicts_found: 0, flags_expected: 0, flags_found: 0, flags_extra: 0, filled_without_evidence: 0, model_calls: 0, failures: [] };
   const liveReady = opts.live && endpointFor("perceive").ok;
+  const { mapping } = loadConfig();
   for (const name of readdirSync(dir).sort()) {
     const visit = join(dir, name);
     const expPath = join(visit, "expected.json");
     if (!existsSync(expPath)) continue;
     const exp = JSON.parse(readFileSync(expPath, "utf8"));
-    const got = await fill(visit, liveReady ? { offline: false, map: true, saveVerified: true } : { offline: true });
+    let got;
+    if (liveReady) {
+      const v = loadVisit(visit);
+      const isLiveVisit = v.unperceived.length > 0 || Boolean(v.transcript && !v.hasFacts) || existsSync(join(visit, "verified.json"));
+      const needsMap = walk(v.checklist, () => false).some((e) =>
+        (e.item.type === "Radio" || e.item.type === "Checkbox") &&
+        !mapping.choices.some((r) => r.types.includes(e.item.type) && r.titles.some((t) => e.item.title.toLowerCase().includes(t.toLowerCase())))
+      );
+      got = await fill(visit, isLiveVisit ? { offline: false, map: needsMap, saveVerified: true } : { offline: true });
+    } else {
+      got = await fill(visit, { offline: true });
+    }
     s.visits += 1;
     s.model_calls += got.usage.model_calls;
     for (const [id, want] of Object.entries<any>(exp.items ?? {})) {

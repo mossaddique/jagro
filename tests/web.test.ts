@@ -52,13 +52,17 @@ test("/results page renders evaluation report summary", async () => {
   const port = (server.address() as { port: number }).port;
 
   try {
+    const report = JSON.parse(readFileSync(join(ROOT, "evals", "report.json"), "utf8")) as {
+      correct_value: number;
+      flags_found: number;
+    };
     const res = await fetch(`http://127.0.0.1:${port}/results`);
     assert.equal(res.status, 200);
     const body = await res.text();
     assert.match(body, /<h1>Evaluation results<\/h1>/);
     assert.match(body, /evals\/visits/);
-    assert.match(body, />40</); // 40 correct answers
-    assert.match(body, />12</); // 12 flags
+    assert.match(body, new RegExp(`>${report.correct_value}<`));
+    assert.match(body, new RegExp(`>${report.flags_found}<`));
   } finally {
     server.close();
   }

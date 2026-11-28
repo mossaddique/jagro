@@ -268,7 +268,7 @@ export function applyVerifyChecks(items: Record<string, FilledItem>, checks: { i
   for (const c of checks) {
     const item = items[c.item];
     if (!item || c.verdict === "supported" || !["not_supported", "cannot_tell"].includes(c.verdict)) continue;
-    if (item.status !== "filled" && item.status !== "conflict") continue;
+    if (item.status !== "filled") continue;
     item.status = "needs human";
     item.reason = `The check of this answer against its evidence said: ${String(c.reason).slice(0, 200)}`;
     downgraded += 1;
@@ -282,7 +282,12 @@ export function applyVerifyChecks(items: Record<string, FilledItem>, checks: { i
  */
 export async function verify(visitDir: string, items: Record<string, FilledItem>, opts: { saveVerified?: boolean } = {}): Promise<number> {
   const { instruction, schema } = loadPrompt("verify");
-  const check = Object.entries(items).filter(([, i]) => (i.status === "filled" || i.status === "conflict") && i.type !== "Image" && !i.evidence.some((e) => e.type === "human"));
+  const check = Object.entries(items).filter(([, i]) =>
+    (i.status === "filled" || i.status === "conflict") &&
+    i.type !== "Image" &&
+    !i.evidence.some((e) => e.type === "human") &&
+    i.evidence.every((e) => e.type !== "photo" || existsSync(join(visitDir, "photos", e.ref)))
+  );
   if (check.length === 0) return 0;
   const transcriptPath = join(visitDir, "transcript.json");
   const transcript = existsSync(transcriptPath) ? (JSON.parse(readFileSync(transcriptPath, "utf8")) as Transcript) : null;

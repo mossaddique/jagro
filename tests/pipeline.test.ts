@@ -5,7 +5,8 @@ import { walk } from "../packages/pipeline/src/checklist.ts";
 import { fill, loadConfig } from "../packages/pipeline/src/fill.ts";
 import { flag } from "../packages/pipeline/src/flags.ts";
 import { reconcile } from "../packages/pipeline/src/reconcile.ts";
-import type { Checklist, Fact, Visit } from "../packages/pipeline/src/types.ts";
+import { applyVerifyChecks } from "../packages/pipeline/src/stages.ts";
+import type { Checklist, Fact, FilledItem, Visit } from "../packages/pipeline/src/types.ts";
 
 const V = "fixtures/visits/v01";
 const radio = (id: string, title: string, opts: string[], cond?: unknown) => ({ id, type: "Radio", title, parts: opts.map((text, i) => ({ id: `p${i + 1}`, text })), ...(cond ? { conditionalAction: cond } : {}) });
@@ -216,4 +217,33 @@ test("readable meter slot requires meter_number or meter_reading_kwh observation
     facts: [],
   }, mapping);
   assert.equal(withReading.items.m180.status, "filled");
+});
+
+test("applyVerifyChecks downgrades filled answers on not_supported or cannot_tell while preserving conflicts", () => {
+  const mkItem = (id: string, status: FilledItem["status"], value: unknown): FilledItem => ({
+    id,
+    title: id,
+    type: "Radio",
+    value,
+    partIds: ["p1"],
+    slots: {},
+    status,
+    evidence: [{ type: "photo", ref: "a.jpg" }],
+    confidence: 0.9,
+  });
+  const items: Record<string, FilledItem> = {
+    a: mkItem("a", "filled", "Pantile"),
+    b: mkItem("b", "filled", "Yes"),
+    c: mkItem("c", "conflict", "Pantile"),
+  };
+  const downgraded = applyVerifyChecks(items, [
+    { item: "a", verdict: "not_supported", reason: "Photo is too dark." },
+    { item: "b", verdict: "cannot_tell", reason: "Board is cropped." },
+    { item: "c", verdict: "cannot_tell", reason: "Two photos disagree." },
+  ]);
+  assert.equal(downgraded, 2);
+  assert.equal(items.a.status, "needs human");
+  assert.match(items.a.reason ?? "", /Photo is too dark/);
+  assert.equal(items.b.status, "needs human");
+  assert.equal(items.c.status, "conflict");
 });
