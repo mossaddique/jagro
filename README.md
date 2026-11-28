@@ -62,14 +62,19 @@ Jagro integrates the following technologies across its pipeline, interface, and 
 - **Node.js (>=22.18)**: Native TypeScript execution without an external transpiler or build bundler.
 - **Zero runtime dependencies**: Pure standard library implementation for high reliability, fast startup, and reduced security surface.
 - **Google DeepMind Gemini**: Vision model for photo perception, transcript comprehension, and grounding verification across evidence items.
-- **Tavily**: Search API to locate and link official regulatory standards and technical norms behind risk rules.
 - **Aikido**: Security scanner used to audit dependencies and repository security.
-- **Gradium**: Speech platform for voice note transcription and spoken audio readouts of open checklist items.
-- **Vonage**: SMS messaging service to request missing photos from homeowners, routing photo replies directly into slots.
-- **ClickHouse**: Fast column store for visit records, risk rule aggregations, and evaluation telemetry.
 - **Distil Labs and llama.cpp**: Local inference path for offline cellar visits using quantized models (such as Qwen) and task-tuned Listen models.
 - **design/tokens.css**: Lightweight CSS custom properties for dark and light modes, typography, spacing, and layout without utility frameworks.
 - **Outfit typeface (OFL 1.1)**: Brand typography licensed under the SIL Open Font License 1.1.
+
+### Partner integrations
+
+Partner capabilities are developed on dedicated partner branches and will integrate upon merge:
+
+- **Gradium** (`wt/partner-gradium`): Text-to-speech audio readout of "Before you leave the site" open checklist items.
+- **Vonage** (`wt/partner-vonage`): Verify v2 two-factor authentication (2FA) sign-in for planners and installers.
+- **Tavily** (`wt/partner-tavily`): Search API to locate and link official regulatory standards and technical norms behind risk rules.
+- **ClickHouse** (`wt/partner-clickhouse`): Fast column store for visit records, risk rule aggregations, and evaluation telemetry.
 
 ## Offline and local operation
 

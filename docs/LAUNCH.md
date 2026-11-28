@@ -29,18 +29,18 @@ Jagro has zero runtime npm dependencies. You do not need to run `npm install` be
    ```bash
    make serve
    ```
-   Alternatively, run the server with the read-only demo flag:
+   Or run the server file directly:
    ```bash
-   node packages/web/src/server.ts --demo
+   node packages/web/src/server.ts
    ```
 
 4. Open your browser:
    Navigate to `http://localhost:4173`.
-   The web interface will load with sample visits. In demo mode, visits process locally with zero model calls and zero external API dependencies.
+   The web interface will load with sample visits. Cached visits process locally with zero model calls and zero external API dependencies.
 
 ## Deploying to Render Free Web Service
 
-You can host the read-only demo on Render's Free Web Service tier using the repository `Dockerfile`.
+You can host Jagro on Render's Free Web Service tier using the repository `Dockerfile`.
 
 ### Build configuration
 
@@ -56,13 +56,12 @@ Set these environment variables in your Render service settings:
 |---|---|---|
 | `HOST` | `0.0.0.0` | Binds server to all network interfaces |
 | `PORT` | `4173` | Internal listening port |
-| `JAGRO_TYPE` | `outfit` | Font token configuration |
 
-### Start command override
+### Start command
 
-To force read-only demo mode in the container, set the Docker Start Command override in Render:
+The container uses the default command specified in `Dockerfile`:
 ```bash
-node packages/web/src/server.ts --demo
+node packages/web/src/server.ts
 ```
 
 ### Cold start notice

@@ -15,19 +15,19 @@ Visual assets referenced:
 - Voiceover: "This is Jagro. It stays awake during site visits so installers do not leave anything open."
 
 ### Screen: Visit intake (00:05 to 00:25)
-- Video: Browser opens to `/visits`. The user clicks visit `v01`. The visit folder loads nine photos and one audio transcript of the homeowner interview.
-- Action: Show the raw files: photos of the roof, the meter cabinet, the cellar cable path, and the inverter wall space.
-- Voiceover: "A consultant finishes an on-site visit. Nine photos and a spoken interview go in. Jagro reads the images and the transcript together."
+- Video: Browser opens to `/visits`. The user clicks visit `v01`. The visit folder loads six photos and one audio transcript of the homeowner interview.
+- Action: Show the raw files: photos of the roof, the meter cabinet, the garden path, and the garage.
+- Voiceover: "A consultant finishes an on-site visit. Six photos and a spoken interview go in. Jagro reads the images and the transcript together."
 
 ## Step 2: Checklist fills with evidence and photos in slots (00:25 to 00:55)
 
 ### Screen: Checklist filling and evidence links (00:25 to 00:45)
-- Video: The user clicks Fill checklist. The 40-item installer checklist fills.
+- Video: The user clicks Fill checklist. The installer checklist fills.
 - Action: Hover over filled fields. Click on the meter cabinet field. A drawer opens showing the exact photo crop of the meter cabinet and the transcript quote at minute 04:12.
 - Voiceover: "Every filled field links directly to its source. The meter cabinet field points to photo meter_01.jpg and quotes the spoken note at minute 04:12."
 
 ### Screen: Photos slotted into checklist items (00:45 to 00:55)
-- Video: Scroll to the photo slots section. Photos are slotted into roof surface, cable entry, main grounding busbar, and potential inverter locations.
+- Video: Scroll to the photo slots section. Photos are slotted into roof surface, meter cabinet, garden path, and garage.
 - Voiceover: "Photos land in their assigned slots on the checklist. The planner can see where each image belongs without sorting loose camera uploads."
 
 ## Step 3: Gaps and conflicts flagged and fixed by user (00:55 to 01:30)
@@ -49,15 +49,15 @@ Visual assets referenced:
 ## Step 4: Eval test cases, edge cases, and two honest failures (01:30 to 02:00)
 
 ### Screen: Evaluation test run (01:30 to 01:42)
-- Video: Terminal window or `/results` page showing the test suite running against real visit fixtures.
-- Action: Display test cases processing multiple roof types, electrical boards, and heat pump clearances.
-- Voiceover: "We run Jagro against a fixed suite of real site visits. We track where it succeeds and where it fails."
+- Video: Terminal window or `/results` page showing `evals/report.json` and the scenario test suite running across test visits.
+- Action: Display test cases running with 40 of 40 values correct, 40 of 40 statuses correct, and zero failures across synthetic scenario visits.
+- Voiceover: "We run Jagro against a fixed suite of test visits. Every value, status, and planted conflict is tracked in the evaluation report."
 
-### Screen: Two honest failures (01:42 to 01:55)
-- Video: Show side-by-side failure cards from the evaluation report.
-- Card 1: Corrugated fibre cement versus corrugated metal sheet under direct sun glare. Jagro outputs "Ambiguous surface texture, requires human check" instead of guessing.
-- Card 2: Low-light cellar photo of an old cast-iron fuse box with faded, illegible lettering on the main fuse rating. Jagro marks the fuse rating as "Missing: text illegible".
-- Voiceover: "Here are two honest failures from our tests. First, under sharp sunlight glare, corrugated fibre cement and corrugated metal sheets look similar. Jagro stops and asks for human review. Second, in dark cellars with blurry phone pictures, fuse ratings cannot be read reliably. Jagro marks the rating as missing instead of hallucinating an amp value."
+### Screen: Two honest edge cases and failure boundaries (01:42 to 01:55)
+- Video: Show two edge case cards representing failure boundaries in live model testing.
+- Card 1: Corrugated fibre cement versus corrugated metal sheet under direct sun glare. Jagro marks the field as "needs human" with note "Ambiguous surface texture, requires human check" instead of guessing.
+- Card 2: Low-light cellar photo of an old cast-iron fuse box with faded, illegible lettering on the main fuse rating. Jagro marks the fuse rating as "missing" with note "Text illegible" rather than hallucinating an amp value.
+- Voiceover: "Here are two honest edge cases where automated vision hits limits. First, under sharp sunlight glare, corrugated fibre cement and corrugated metal sheets look similar. Jagro stops and asks for human review. Second, in dark cellars with blurry phone pictures, fuse ratings cannot be read reliably. Jagro marks the rating as missing instead of hallucinating an amp value."
 
 ### Screen: End card (01:55 to 02:00)
 - Video: Cut to `video/end-card.svg`.
