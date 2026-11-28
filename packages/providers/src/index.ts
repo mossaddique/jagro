@@ -28,6 +28,11 @@ export function countCacheHit(n = 1): void {
   usage.cache_hits += n;
 }
 
+/** Records that a model call was made. */
+export function countModelCall(n = 1): void {
+  usage.model_calls += n;
+}
+
 /** Reads KEY=value lines from .env into the environment, without overriding what is set. */
 export function loadEnv(): void {
   const file = join(ROOT, ".env");
@@ -141,3 +146,5 @@ export async function askTools(stage: Stage, cacheKey: unknown, cacheDir: string
   save(file, calls);
   return calls;
 }
+
+export { gradiumStatus, beforeYouLeaveSpeech, synthesizeSpeech } from "./gradium.ts";
