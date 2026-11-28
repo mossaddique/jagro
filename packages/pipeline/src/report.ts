@@ -50,8 +50,10 @@ export function report(filled: Filled, outDir: string): string {
   const tokens = readFileSync(join(ROOT, "design", "tokens.css"), "utf8");
   const visitDir = isAbsolute(filled.visit) ? filled.visit : join(ROOT, filled.visit);
   const all = filled.order.map((id) => [id, filled.items[id]] as const);
-  const open = all.filter(([, i]) => i.status !== "filled" && i.type !== "Signature");
-  const count = (st: string) => all.filter(([, i]) => i.status === st).length;
+  const answers = all.filter(([, i]) => i.type !== "Signature");
+  const sigs = all.length - answers.length;
+  const open = answers.filter(([, i]) => i.status !== "filled");
+  const count = (st: string) => answers.filter(([, i]) => i.status === st).length;
   const table = (rows: readonly (readonly [string, FilledItem])[]) =>
     `<div class="scroll"><table><thead><tr><th scope="col">Item</th><th scope="col">Answer</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>${rows.map(([id, i]) => row(id, i, visitDir, outDir)).join("")}</tbody></table></div>`;
   const flags = filled.flags.map((f) => {
@@ -94,7 +96,7 @@ ul{list-style:none;margin:0;padding:0}
 footer{color:var(--muted);font-size:var(--size-small);margin-top:var(--space-4)}
 </style></head><body><main>
 <h1>${esc(filled.checklist)}</h1>
-<p class="summary">${count("filled")} filled, ${count("conflict")} in conflict, ${count("needs human")} need a person, ${count("missing")} missing. ${filled.flags.filter((f) => f.level === "high").length} high-level flags.</p>
+<p class="summary">${count("filled")} filled, ${count("conflict")} in conflict, ${count("needs human")} need a person, ${count("missing")} missing${sigs ? `, ${sigs} ${sigs === 1 ? "signature" : "signatures"}` : ""}. ${filled.flags.filter((f) => f.level === "high").length} high-level flags.</p>
 <h2>Flags for the planner</h2>
 ${filled.flags.length ? `<ul class="flags">${flags}</ul>` : `<p class="none">No flags.</p>`}
 <h2>Needs your attention</h2>

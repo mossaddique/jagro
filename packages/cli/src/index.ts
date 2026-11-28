@@ -47,8 +47,10 @@ async function main(): Promise<void> {
   if (command === "fill") {
     const filled = await fill(need(a, "visit"), { offline: a.offline === true, map: a.map === true });
     write(need(a, "out"), JSON.stringify(filled, null, 2));
-    const by = (s: string) => Object.values(filled.items).filter((i) => i.status === s).length;
-    console.log(`${by("filled")} filled, ${by("conflict")} conflict, ${by("needs human")} need a person, ${by("missing")} missing, ${filled.flags.length} flags. Outside calls: ${filled.usage.model_calls + filled.usage.search_calls}.`);
+    const answers = Object.values(filled.items).filter((i) => i.type !== "Signature");
+    const sigs = Object.values(filled.items).length - answers.length;
+    const by = (s: string) => answers.filter((i) => i.status === s).length;
+    console.log(`${by("filled")} filled, ${by("conflict")} conflict, ${by("needs human")} need a person, ${by("missing")} missing${sigs ? `, ${sigs} ${sigs === 1 ? "signature" : "signatures"}` : ""}, ${filled.flags.length} flags. Outside calls: ${filled.usage.model_calls + filled.usage.search_calls}.`);
   } else if (command === "correct") {
     const before = JSON.parse(readFileSync(need(a, "in"), "utf8")) as Filled;
     const item = need(a, "item");

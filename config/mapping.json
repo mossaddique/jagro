@@ -307,7 +307,9 @@
         },
         {
           "when": [
-            "frankfurt"
+            "frankfurt",
+            "profiled concrete",
+            "interlocking concrete"
           ],
           "part": [
             "frankfurt"
@@ -867,23 +869,20 @@
   ],
   "freetext": [
     {
-      "id": "notes",
-      "titles": [
-        "anything else",
-        "notes",
-        "remarks",
-        "other information",
-        "other customer wishes",
-        "more information"
-      ],
-      "fact": "note"
-    },
-    {
       "id": "roof_pitch",
       "titles": [
         "roof pitch"
       ],
-      "fact": "roof_pitch"
+      "fact": "roof_pitch",
+      "tolerance": 5
+    },
+    {
+      "id": "meter_numbers_merged",
+      "titles": [
+        "both meter numbers"
+      ],
+      "fact": "meter_number",
+      "multiple": true
     },
     {
       "id": "meter_number",
@@ -912,6 +911,115 @@
         "date of birth"
       ],
       "fact": "customer_dob"
+    },
+    {
+      "id": "notes_wishes",
+      "titles": [
+        "customer wishes",
+        "other wishes"
+      ],
+      "fact": "note",
+      "topics": [
+        "want",
+        "wish",
+        "prefer",
+        "wallbox",
+        "offer",
+        "budget",
+        "aesthetic",
+        "decision"
+      ]
+    },
+    {
+      "id": "notes_building",
+      "titles": [
+        "about the building",
+        "building info"
+      ],
+      "fact": "note",
+      "topics": [
+        "wall",
+        "insulat",
+        "rafter",
+        "timber",
+        "dormer",
+        "antenna",
+        "roof",
+        "garage",
+        "brick",
+        "facade",
+        "storey"
+      ]
+    },
+    {
+      "id": "notes_hot_water",
+      "titles": [
+        "about the hot water",
+        "hot water info"
+      ],
+      "fact": "note",
+      "topics": [
+        "hot water",
+        "shower",
+        "circulation",
+        "legionella",
+        "cylinder",
+        "litre",
+        "liter"
+      ]
+    },
+    {
+      "id": "notes_indoor",
+      "titles": [
+        "anything else noticeable",
+        "about the indoor",
+        "boiler room"
+      ],
+      "fact": "note",
+      "topics": [
+        "boiler",
+        "buffer",
+        "lower tank",
+        "hybrid tank",
+        "ceiling",
+        "basement",
+        "cellar",
+        "gas connection",
+        "stove",
+        "chimney",
+        "radiator",
+        "underfloor",
+        "oil tank"
+      ]
+    },
+    {
+      "id": "notes_outdoor",
+      "titles": [
+        "outdoor area",
+        "about the outdoor"
+      ],
+      "fact": "note",
+      "topics": [
+        "outdoor",
+        "garden",
+        "yard",
+        "hedge",
+        "terrace",
+        "condensate",
+        "trench",
+        "earthwork",
+        "foundation"
+      ]
+    },
+    {
+      "id": "notes",
+      "titles": [
+        "anything else the planner",
+        "notes",
+        "remarks",
+        "other information"
+      ],
+      "fact": "note"
     }
   ],
   "slots": [
@@ -925,7 +1033,9 @@
     {
       "category": "meter_cabinet",
       "titles": [
-        "meter cabinet"
+        "meter cabinet",
+        "meter 1.8.0",
+        "meter 2.8.0"
       ]
     },
     {

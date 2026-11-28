@@ -106,7 +106,7 @@
       "when": {
         "each_conflict": true
       },
-      "text": "What the owner said and what the photos show disagree on \"{title}\". See the item for both sources.",
+      "text": "What was said in the conversation and what the photos show disagree on \"{title}\". See the item for both sources.",
       "source": "pipeline"
     },
     {

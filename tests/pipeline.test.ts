@@ -113,3 +113,107 @@ test("the overview counts come straight from the saved results", async () => {
   assert.equal(s.sources.reduce((n, x) => n + x.count, 0), c.filled);
   assert.ok(s.flags.some((f) => f.topic === "asbestos" && f.level === "high"));
 });
+
+test("profiled concrete roof tiles normalise to Frankfurt pan tile and do not conflict", () => {
+  const { mapping } = loadConfig();
+  const list = one([radio("t", "Tile type", ["Beaver tail", "Pantile", "Frankfurt pan tile", "Other"])]);
+  const { items } = reconcile(visit(list, [
+    photoFact("roof_covering", "profiled concrete roof tiles", 0.9, "tile.jpg"),
+    saidFact("roof_covering", "concrete Frankfurt pan tiles", 0.95),
+  ]), mapping);
+  assert.equal(items.t.status, "filled");
+  assert.equal(items.t.value, "Frankfurt pan tile");
+  assert.equal(items.t.evidence.length, 2);
+});
+
+test("one photo with both screw fuses and circuit breakers fires outdated once and agrees with old cabinet", () => {
+  const { mapping } = loadConfig();
+  const list = one([radio("m", "Meter cabinet replacement", ["Yes", "No"])]);
+  const { items } = reconcile(visit(list, [
+    photoFact("fuse_type", "screw fuses and circuit breakers", 0.95, "cabinet.jpg"),
+    saidFact("meter_cabinet_state", "old", 0.95),
+  ]), mapping);
+  assert.equal(items.m.status, "filled");
+  assert.equal(items.m.value, "Yes");
+});
+
+test("conflict flag text does not say owner and separates photo-only conflicts", () => {
+  const { rules } = loadConfig();
+  const mixed = flag(rules, {
+    facts: [],
+    photos: [],
+    items: {
+      p: { title: "Roof pitch", type: "Freetext", value: "28 degrees", status: "conflict", evidence: [{ type: "photo", ref: "r.jpg" }, { type: "transcript", segment: 1, timeSeconds: 5, quote: "28" }] },
+    },
+  });
+  const conflictFlag = mixed.find((f) => f.rule === "statement-contradicted")!;
+  assert.ok(conflictFlag);
+  assert.doesNotMatch(conflictFlag.text, /the owner/i);
+  assert.match(conflictFlag.text, /what was said in the conversation/i);
+  const photoOnly = flag(rules, {
+    facts: [],
+    photos: [],
+    items: {
+      t: { title: "Tile type", type: "Radio", value: "Pantile", status: "conflict", evidence: [{ type: "photo", ref: "a.jpg" }, { type: "photo", ref: "b.jpg" }] },
+    },
+  }).find((f) => f.rule === "statement-contradicted")!;
+  assert.match(photoOnly.text, /The photos disagree/);
+});
+
+test("numeric freetext facts beyond tolerance make a single-value conflict instead of joining values", () => {
+  const { mapping } = loadConfig();
+  const list = one([{ id: "rp", type: "Freetext", title: "Roof pitch" }]);
+  const { items } = reconcile(visit(list, [
+    photoFact("roof_pitch", "45 degrees", 0.6, "roof.jpg"),
+    saidFact("roof_pitch", "28 degrees", 0.95),
+  ]), mapping);
+  assert.equal(items.rp.status, "conflict");
+  assert.equal(items.rp.value, "28 degrees");
+  assert.equal(items.rp.evidence.length, 2);
+});
+
+test("topic notes route only to the matching free-text field and leave other note fields missing", () => {
+  const { mapping } = loadConfig();
+  const list = one([
+    { id: "w", type: "Freetext", title: "Other customer wishes" },
+    { id: "b", type: "Freetext", title: "More information about the building" },
+    { id: "hw", type: "Freetext", title: "More information about the hot water" },
+  ]);
+  const { items } = reconcile(visit(list, [
+    saidFact("note", "The exterior walls are uninsulated.", 0.9),
+    saidFact("note", "The customer does not want a wallbox right now.", 0.9),
+  ]), mapping);
+  assert.equal(items.b.status, "filled");
+  assert.match(String(items.b.value), /exterior walls/);
+  assert.doesNotMatch(String(items.b.value), /wallbox/);
+  assert.equal(items.w.status, "filled");
+  assert.match(String(items.w.value), /wallbox/);
+  assert.equal(items.hw.status, "missing");
+  assert.equal(items.hw.value, null);
+});
+
+test("readable meter slot requires meter_number or meter_reading_kwh observation to become filled", () => {
+  const { mapping } = loadConfig();
+  const list = one([{
+    id: "m180",
+    type: "Image",
+    title: "Photo of meter 1.8.0 (readable meter number and reading)",
+    parts: [{ id: "p1", title: "Meter 1.8.0 (readable meter number and reading)" }],
+  }]);
+  const withoutReading = reconcile({
+    dir: ".",
+    checklist: list,
+    transcript: null,
+    photos: [{ file: "cab.jpg", obs: { category: "meter_cabinet", observations: [{ fact: "cabinet_backing", value: "wooden board", confidence: 0.9 }], quality: { blur: false, usable: true } } }],
+    facts: [],
+  }, mapping);
+  assert.equal(withoutReading.items.m180.status, "needs human");
+  const withReading = reconcile({
+    dir: ".",
+    checklist: list,
+    transcript: null,
+    photos: [{ file: "cab.jpg", obs: { category: "meter_cabinet", observations: [{ fact: "meter_reading_kwh", value: "48312.7", confidence: 0.98 }], quality: { blur: false, usable: true } } }],
+    facts: [],
+  }, mapping);
+  assert.equal(withReading.items.m180.status, "filled");
+});

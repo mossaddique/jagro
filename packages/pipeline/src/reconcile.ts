@@ -9,8 +9,9 @@ import type { Evidence, Fact, FilledItem, Item, Part, Photo, Visit } from "./typ
 
 type MapEntry = { when: string[]; part: string[]; partId?: string };
 type Range = { below?: number; part: string[] };
-type Choice = { id: string; titles: string[]; types: string[]; fact: string; map?: MapEntry[]; ranges?: Range[] };
+type Choice = { id: string; titles: string[]; types: string[]; fact: string; map?: MapEntry[]; fallbackMap?: MapEntry[]; ranges?: Range[] };
 type Derived = { key: string; value: unknown; when_any: { fact: string; contains: string[] }[] };
+type FreetextRule = { id: string; titles: string[]; fact: string; tolerance?: number; multiple?: boolean; topics?: string[] };
 /** A template's own mapping, written once by the Map stage. It takes precedence over title keywords. */
 export type TemplateMap = { choices: { item: string; fact: string | null; parts: { part: string; when: string[] }[] }[]; slots: { item: string; part: string; category: string | null }[] };
 
@@ -18,7 +19,7 @@ export type Mapping = {
   needs_human_below: number;
   derived: Derived[];
   choices: Choice[];
-  freetext: { id: string; titles: string[]; fact: string }[];
+  freetext: FreetextRule[];
   slots: { category: string; titles: string[] }[];
 };
 
@@ -26,14 +27,26 @@ const squash = (s: unknown) => String(s).toLowerCase().replace(/\s+/g, "");
 const lower = (s: unknown) => String(s).toLowerCase();
 const titleHas = (title: string | undefined, needles: string[]) => needles.some((n) => lower(title ?? "").includes(n));
 
-/** Adds facts that follow from others, such as "outdated" from "wooden board". Each keeps its source's evidence. */
+function sourceId(e: Evidence): string {
+  if (e.type === "photo") return `photo:${e.ref}`;
+  if (e.type === "transcript") return `transcript:${e.segment}`;
+  return `${e.type}:${e.ref}`;
+}
+
+/** Adds facts that follow from others, such as "outdated" from "wooden board". Each source fires at most one rule per derived key. */
 export function withDerived(facts: Fact[], mapping: Mapping): Fact[] {
   const out = [...facts];
+  const seen = new Set<string>();
   for (const rule of mapping.derived) {
     for (const cond of rule.when_any) {
       for (const f of facts) {
         if (f.key !== cond.fact) continue;
-        if (cond.contains.some((c) => lower(f.value).includes(c))) out.push({ ...f, key: rule.key, value: rule.value });
+        const id = `${rule.key}::${sourceId(f.evidence)}`;
+        if (seen.has(id)) continue;
+        if (cond.contains.some((c) => lower(f.value).includes(c))) {
+          seen.add(id);
+          out.push({ ...f, key: rule.key, value: rule.value });
+        }
       }
     }
   }
@@ -55,7 +68,10 @@ function resolve(item: Item, choice: Choice, value: unknown): { part?: Part; raw
   }
   // Short tokens such as "no" or "pv" must match exactly, or "unknown" would read as "no".
   const entry = (choice.map ?? []).find((m) => m.when.some((w) => lower(raw) === w || (w.length > 2 && lower(raw).includes(w))));
-  return { part: entry && findPart(item, entry.part, entry.partId), raw };
+  const found = entry && findPart(item, entry.part, entry.partId);
+  if (found || !choice.fallbackMap) return { part: found, raw };
+  const fb = choice.fallbackMap.find((m) => m.when.some((w) => lower(raw) === w || (w.length > 2 && lower(raw).includes(w))));
+  return { part: fb && findPart(item, fb.part), raw };
 }
 
 type Candidate = { part?: Part; raw: string; fact: Fact };
@@ -81,15 +97,24 @@ function base(item: Item): Pick<FilledItem, "title" | "type"> {
   return { title: item.title ?? item.id, type: item.type };
 }
 
-/** One option out of several. Sources that disagree make a conflict, with the photo-based value proposed. */
+/** One option out of several. Only distinct sources with different normalised values make a conflict. */
 function answerRadio(item: Item, choice: Choice, facts: Fact[], threshold: number): FilledItem {
-  const cands = candidatesFor(item, choice, facts);
-  if (cands.length === 0) return { ...base(item), value: null, status: "missing", evidence: [], mapping: choice.id };
+  const rawCands = candidatesFor(item, choice, facts);
+  if (rawCands.length === 0) return { ...base(item), value: null, status: "missing", evidence: [], mapping: choice.id };
+  const bySource = new Map<string, Candidate>();
+  for (const c of rawCands) {
+    const sid = sourceId(c.fact.evidence);
+    const prev = bySource.get(sid);
+    if (!prev || (Boolean(c.part) && !prev.part) || (Boolean(c.part) === Boolean(prev.part) && c.fact.confidence > prev.fact.confidence)) {
+      bySource.set(sid, c);
+    }
+  }
+  const cands = [...bySource.values()];
   const evidence = uniqueEvidence(cands.map((c) => c.fact.evidence));
   const targets = new Set(cands.map((c) => (c.part ? c.part.id : `unmapped:${lower(c.raw)}`)));
   const real = cands.filter((c) => c.part);
   const best = (list: Candidate[]) => [...list].sort((a, b) => b.fact.confidence - a.fact.confidence)[0];
-  if (targets.size > 1) {
+  if (cands.length >= 2 && targets.size > 1) {
     const pick = best(real.filter((c) => c.fact.source === "photo")) ?? best(real);
     const said = cands.map((c) => `${c.fact.source}: ${c.raw}`).join("; ");
     return {
@@ -124,38 +149,157 @@ function answerCheckbox(item: Item, choice: Choice, facts: Fact[], threshold: nu
   };
 }
 
+function needsReadableMeter(text: string): boolean {
+  return /readable\b.*\b(meter|number|reading)|\bmeter\s+(?:1\.8\.0|2\.8\.0|number|reading)/i.test(text);
+}
+
+function hasReadableMeter(p: Photo): boolean {
+  return p.obs.observations.some((o) => (o.fact === "meter_number" || o.fact === "meter_reading_kwh") && String(o.value ?? "").trim() !== "");
+}
+
 /** Upload slots. Usable photos go to the first slot whose title matches their category. */
 function answerImage(item: Item, photos: Photo[], mapping: Mapping, taken: Set<string>, template: TemplateMap | null): FilledItem {
   const slots: Record<string, string[]> = {};
   const files: string[] = [];
+  const byFile = new Map(photos.map((p) => [p.file, p]));
+  const unreadableParts: Part[] = [];
   for (const part of item.parts ?? []) {
     const text = `${item.title ?? ""} ${partLabel(part)}`;
     const own = template?.slots.find((s) => s.item === item.id && s.part === part.id && s.category);
     const rule = own ? { category: own.category as string } : mapping.slots.find((s) => titleHas(text, s.titles));
     const max = part.maxAttachments ?? 50;
-    const fit = rule ? photos.filter((p) => p.obs.quality?.usable && p.obs.category === rule.category && !taken.has(`${item.id}:${p.file}`)) : [];
+    let fit = rule ? photos.filter((p) => p.obs.quality?.usable && p.obs.category === rule.category && !taken.has(`${item.id}:${p.file}`)) : [];
+    const wantsMeter = needsReadableMeter(text);
+    if (wantsMeter) fit = [...fit].sort((a, b) => Number(hasReadableMeter(b)) - Number(hasReadableMeter(a)));
     slots[part.id] = fit.slice(0, max).map((p) => p.file);
     for (const f of slots[part.id]) { taken.add(`${item.id}:${f}`); files.push(f); }
+    if (wantsMeter && slots[part.id].length > 0 && !slots[part.id].some((f) => { const p = byFile.get(f); return p && hasReadableMeter(p); })) {
+      unreadableParts.push(part);
+    }
   }
   const emptyRequired = (item.parts ?? []).filter((p) => (p as { required?: boolean }).required !== false && slots[p.id].length === 0);
-  const status = files.length === 0 ? "missing" : emptyRequired.length ? "needs human" : "filled";
+  const status = files.length === 0 ? "missing" : emptyRequired.length || unreadableParts.length ? "needs human" : "filled";
+  const reason = status !== "needs human"
+    ? undefined
+    : emptyRequired.length
+      ? `No usable photo yet for: ${emptyRequired.map(partLabel).join(", ")}.`
+      : "Photo attached, but no meter number or reading could be read from it.";
   return {
     ...base(item), value: files, slots, status,
     evidence: files.map((f) => ({ type: "photo", ref: f }) as Evidence), confidence: files.length ? 0.8 : undefined,
-    reason: status === "needs human" ? `No usable photo yet for: ${emptyRequired.map(partLabel).join(", ")}.` : undefined,
+    reason,
   };
 }
 
-/** A short written answer, taken from quoted notes only. */
+function parseNumeric(v: unknown): number | null {
+  const m = String(v).match(/-?\d+(?:\.\d+)?/);
+  return m ? Number(m[0]) : null;
+}
+
+/** A short written answer from facts matching a freetext rule. Detects numeric and scalar conflicts rather than joining competing values. */
 function answerFreetext(item: Item, facts: Fact[], mapping: Mapping, threshold: number): FilledItem {
   const rule = mapping.freetext.find((f) => titleHas(item.title, f.titles));
-  const notes = rule ? facts.filter((f) => f.key === rule.fact) : [];
-  if (notes.length === 0) return { ...base(item), value: null, status: "missing", evidence: [] };
-  const confidence = Math.min(...notes.map((n) => n.confidence));
+  if (!rule) return { ...base(item), value: null, status: "missing", evidence: [] };
+  if (rule.fact === "note") return { ...base(item), value: null, status: "missing", evidence: [], mapping: rule.id };
+  const raw = facts.filter((f) => f.key === rule.fact);
+  if (raw.length === 0) return { ...base(item), value: null, status: "missing", evidence: [], mapping: rule.id };
+  const bySource = new Map<string, Fact>();
+  for (const f of raw) {
+    const sid = sourceId(f.evidence);
+    const prev = bySource.get(sid);
+    if (!prev || f.confidence > prev.confidence) bySource.set(sid, f);
+  }
+  const cands = [...bySource.values()];
+  const evidence = uniqueEvidence(cands.map((c) => c.evidence));
+  if (rule.multiple) {
+    const vals = [...new Set(raw.map((c) => String(c.value).trim()).filter(Boolean))];
+    const minConf = Math.min(...raw.map((c) => c.confidence));
+    const anyHedged = raw.some((c) => c.hedged);
+    const sure = minConf >= threshold && !anyHedged;
+    return {
+      ...base(item), value: vals.join(", "), status: sure ? "filled" : "needs human", evidence: uniqueEvidence(raw.map((c) => c.evidence)), confidence: minConf,
+      reason: sure ? undefined : anyHedged ? "Contains a guess from the conversation." : "Low confidence in a source.", mapping: rule.id,
+    };
+  }
+  const top = [...cands].sort((a, b) => b.confidence - a.confidence)[0];
+  if (rule.tolerance !== undefined) {
+    const nums = cands.map((c) => parseNumeric(c.value)).filter((n): n is number => n !== null);
+    if (cands.length >= 2 && nums.length >= 2 && Math.max(...nums) - Math.min(...nums) > rule.tolerance) {
+      const said = cands.map((c) => `${c.source}: ${c.value}`).join("; ");
+      return {
+        ...base(item), value: String(top.value), status: "conflict", evidence, confidence: top.confidence,
+        reason: `Sources disagree (${said}).`, mapping: rule.id,
+      };
+    }
+  } else {
+    const distinct = [...new Set(cands.map((c) => lower(String(c.value).trim())))];
+    if (cands.length >= 2 && distinct.length > 1) {
+      if (rule.fact === "meter_number" && facts.some((f) => f.key === "meters_merge" && f.value === true)) {
+        const vals = [...new Set(cands.map((c) => String(c.value).trim()))];
+        return {
+          ...base(item), value: vals[0], status: "needs human", evidence, confidence: top.confidence,
+          reason: `Multiple meter numbers were recorded (${vals.join(", ")}); confirm the main meter.`, mapping: rule.id,
+        };
+      }
+      const said = cands.map((c) => `${c.source}: ${c.value}`).join("; ");
+      return {
+        ...base(item), value: String(top.value), status: "conflict", evidence, confidence: top.confidence,
+        reason: `Sources disagree (${said}).`, mapping: rule.id,
+      };
+    }
+  }
+  const allHedged = cands.every((c) => c.hedged);
+  const sure = top.confidence >= threshold && !allHedged;
   return {
-    ...base(item), value: notes.map((n) => String(n.value)).join(" "), status: confidence >= threshold ? "filled" : "needs human",
-    evidence: uniqueEvidence(notes.map((n) => n.evidence)), confidence, mapping: rule!.id,
+    ...base(item), value: String(top.value), status: sure ? "filled" : "needs human", evidence, confidence: top.confidence,
+    reason: sure ? undefined : allHedged ? "The only source is a guess." : "Low confidence in the only source.", mapping: rule.id,
   };
+}
+
+/** Routes each free-text note to the single matching topic field, or to a generic notes box if none matches. */
+function routeNotes(
+  noteSlots: { item: Item; rule: FreetextRule }[],
+  items: Record<string, FilledItem>,
+  facts: Fact[],
+  overrides: Record<string, unknown>,
+  threshold: number,
+): void {
+  const active = noteSlots.filter((s) => !(s.item.id in overrides));
+  if (active.length === 0) return;
+  const notes = facts.filter((f) => f.key === "note");
+  const topicSlots = active.filter((s) => s.rule.topics && s.rule.topics.length > 0);
+  const fallback = active.find((s) => !s.rule.topics || s.rule.topics.length === 0);
+  const buckets = new Map<string, Fact[]>(active.map((s) => [s.item.id, []]));
+  for (const note of notes) {
+    const text = lower(note.value);
+    let bestSlot: { item: Item; rule: FreetextRule } | undefined;
+    let bestScore = 0;
+    for (const slot of topicSlots) {
+      const matches = slot.rule.topics!.filter((t) => text.includes(t)).length;
+      if (matches > bestScore) { bestScore = matches; bestSlot = slot; }
+    }
+    const target = bestSlot ?? fallback;
+    if (target) buckets.get(target.item.id)!.push(note);
+  }
+  for (const slot of active) {
+    const list = buckets.get(slot.item.id)!;
+    if (list.length === 0) {
+      items[slot.item.id] = { ...base(slot.item), value: null, status: "missing", evidence: [], mapping: slot.rule.id };
+      continue;
+    }
+    const confidence = Math.min(...list.map((n) => n.confidence));
+    const anyHedged = list.some((n) => n.hedged);
+    const sure = confidence >= threshold && !anyHedged;
+    items[slot.item.id] = {
+      ...base(slot.item),
+      value: list.map((n) => String(n.value)).join(" "),
+      status: sure ? "filled" : "needs human",
+      evidence: uniqueEvidence(list.map((n) => n.evidence)),
+      confidence,
+      reason: sure ? undefined : confidence < threshold ? "Low confidence in a source." : "Contains an estimate from the conversation.",
+      mapping: slot.rule.id,
+    };
+  }
 }
 
 /** Applies a person's correction on top of what the pipeline proposed. */
@@ -174,22 +318,28 @@ export function reconcile(visit: Visit, mapping: Mapping, overrides: Record<stri
   const order: string[] = [];
   const taken = new Set<string>();
   const threshold = mapping.needs_human_below;
+  const noteSlots: { item: Item; rule: FreetextRule }[] = [];
   walk(visit.checklist, (item) => {
     let out: FilledItem;
     const own = template?.choices.find((c) => c.item === item.id && c.fact);
-    const rangeFallback = own ? mapping.choices.find((c) => c.fact === own.fact && c.ranges)?.ranges : undefined;
+    const fallbackChoice = own ? mapping.choices.find((c) => c.fact === own.fact) : undefined;
+    const rangeFallback = fallbackChoice?.ranges;
     const choice: Choice | undefined = own
-      ? { id: `template:${own.fact}`, titles: [], types: [item.type], fact: own.fact as string, ...(rangeFallback ? { ranges: rangeFallback } : {}), map: own.parts.map((p) => ({ when: p.when.map(lower), part: [], partId: p.part })) }
+      ? { id: `template:${own.fact}`, titles: [], types: [item.type], fact: own.fact as string, ...(rangeFallback ? { ranges: rangeFallback } : {}), ...(fallbackChoice?.map ? { fallbackMap: fallbackChoice.map } : {}), map: own.parts.map((p) => ({ when: p.when.map(lower), part: [], partId: p.part })) }
       : mapping.choices.find((c) => c.types.includes(item.type) && titleHas(item.title, c.titles));
     if (item.type === "Signature") out = { ...base(item), value: null, status: "needs human", evidence: [], reason: "A person signs." };
     else if (item.type === "Image") out = answerImage(item, visit.photos, mapping, taken, template);
-    else if (item.type === "Freetext") out = answerFreetext(item, facts, mapping, threshold);
-    else if (!choice) out = { ...base(item), value: item.type === "Checkbox" ? [] : null, status: "missing", evidence: [], reason: "No source answers this item yet." };
+    else if (item.type === "Freetext") {
+      const fRule = mapping.freetext.find((f) => titleHas(item.title, f.titles));
+      if (fRule?.fact === "note") noteSlots.push({ item, rule: fRule });
+      out = answerFreetext(item, facts, mapping, threshold);
+    } else if (!choice) out = { ...base(item), value: item.type === "Checkbox" ? [] : null, status: "missing", evidence: [], reason: "No source answers this item yet." };
     else out = item.type === "Checkbox" ? answerCheckbox(item, choice, facts, threshold) : answerRadio(item, choice, facts, threshold);
     if (item.id in overrides) out = applyOverride(item, out, overrides[item.id]);
     items[item.id] = out;
     order.push(item.id);
     return item.type === "Image" ? Object.entries(out.slots ?? {}).filter(([, f]) => f.length).map(([id]) => id) : out.partIds ?? [];
   });
+  routeNotes(noteSlots, items, facts, overrides, threshold);
   return { items, order, facts };
 }

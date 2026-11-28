@@ -63,7 +63,13 @@ export function flag(rules: Rule[], ctx: Ctx): Flag[] {
     if (rule.when.each_conflict) {
       for (const item of Object.values(ctx.items)) {
         if (item.status !== "conflict") continue;
-        out.push({ level: rule.level, topic: rule.topic, text: rule.text.replace("{title}", item.title), evidence: item.evidence, rule: rule.id, source: rule.source });
+        const kinds = new Set(item.evidence.map((e) => e.type));
+        const text = kinds.has("photo") && kinds.has("transcript")
+          ? rule.text.replace("{title}", item.title)
+          : kinds.has("photo")
+            ? `The photos disagree on "${item.title}". See the item for every source.`
+            : `Different statements in the conversation disagree on "${item.title}". See the item for every source.`;
+        out.push({ level: rule.level, topic: rule.topic, text, evidence: item.evidence, rule: rule.id, source: rule.source });
       }
       continue;
     }

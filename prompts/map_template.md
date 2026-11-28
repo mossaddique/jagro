@@ -14,7 +14,8 @@ say which photo category fills it. Use `heat_pump_indoor` for indoor heat pump a
 penetration photos, and `heat_pump_location` for outdoor heat pump and outdoor wall penetration
 photos. When no fact or photo category fits an item (such as installer quality-check checkboxes
 or legal forms like a power of attorney), leave `fact` or `category` as the empty string `""`;
-do not force a match.
+do not force a match. Include common visual phrasing synonyms in `when` for tile types (for
+example `"profiled concrete"` and `"interlocking concrete"` alongside `"Frankfurt pan"`).
 
 ## Response shape
 
