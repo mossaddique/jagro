@@ -2,13 +2,12 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join, basename, extname } from "node:path";
 import { getSessionSecret, verifySession, signSession, vonageSmsStatus, sendSms } from "../../providers/src/index.ts";
 import { PUBLIC_ROUTES, WORKSPACE_ROUTES, type RouteContext } from "./routes.ts";
-import { randomBytes } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { loadConfig } from "../../pipeline/src/fill.ts";
 import { loadVisit } from "../../pipeline/src/visit.ts";
 import { reconcile } from "../../pipeline/src/reconcile.ts";
 import { flag } from "../../pipeline/src/flags.ts";
 import { readTemplateMapping, perceive, verify } from "../../pipeline/src/stages.ts";
-import type { FilledItem } from "../../pipeline/src/types.ts";
 
 export type UploadTokenPayload = {
   visitId: string;
@@ -17,17 +16,86 @@ export type UploadTokenPayload = {
   exp: number;
 };
 
-function readUsedNonces(dataDir: string): string[] {
+type TokenStore = {
+  usedNonces: string[];
+  tokens: Record<string, UploadTokenPayload>;
+};
+
+function readTokenStore(dataDir: string): TokenStore {
   const p = join(dataDir, "upload-tokens.json");
-  if (!existsSync(p)) return [];
-  try { return JSON.parse(readFileSync(p, "utf8")); } catch { return []; }
+  if (!existsSync(p)) return { usedNonces: [], tokens: {} };
+  try {
+    const parsed = JSON.parse(readFileSync(p, "utf8"));
+    if (Array.isArray(parsed)) return { usedNonces: parsed, tokens: {} };
+    return {
+      usedNonces: Array.isArray(parsed?.usedNonces) ? parsed.usedNonces : [],
+      tokens: parsed?.tokens && typeof parsed.tokens === "object" ? parsed.tokens : {},
+    };
+  } catch {
+    return { usedNonces: [], tokens: {} };
+  }
+}
+
+function writeTokenStore(dataDir: string, store: TokenStore): void {
+  mkdirSync(dataDir, { recursive: true });
+  writeFileSync(join(dataDir, "upload-tokens.json"), JSON.stringify(store, null, 2));
 }
 
 function consumeNonce(dataDir: string, nonce: string): void {
-  mkdirSync(dataDir, { recursive: true });
-  const nonces = readUsedNonces(dataDir);
-  nonces.push(nonce);
-  writeFileSync(join(dataDir, "upload-tokens.json"), JSON.stringify(nonces, null, 2));
+  const store = readTokenStore(dataDir);
+  if (!store.usedNonces.includes(nonce)) store.usedNonces.push(nonce);
+  writeTokenStore(dataDir, store);
+}
+
+function createShortUploadToken(dataDir: string, payload: UploadTokenPayload): string {
+  const shortId = randomBytes(16).toString("base64url");
+  const store = readTokenStore(dataDir);
+  store.tokens[shortId] = payload;
+  writeTokenStore(dataDir, store);
+  const sig = createHmac("sha256", getSessionSecret()).update(shortId).digest("base64url").slice(0, 22);
+  return `${shortId}.${sig}`;
+}
+
+function resolveUploadToken(dataDir: string, token: string): { status: 200; payload: UploadTokenPayload } | { status: 403 | 410; reason: string } {
+  const secret = getSessionSecret();
+  const fullPayload = verifySession<UploadTokenPayload>(token, secret);
+  if (fullPayload) {
+    if (Date.now() > fullPayload.exp) return { status: 410, reason: "expired" };
+    const store = readTokenStore(dataDir);
+    if (store.usedNonces.includes(fullPayload.nonce)) return { status: 410, reason: "used" };
+    return { status: 200, payload: fullPayload };
+  }
+
+  const parts = token.split(".");
+  if (parts.length !== 2) return { status: 403, reason: "invalid" };
+  const [part0, sig] = parts;
+
+  // Check signed short-id token in store
+  const expectedShortSig = createHmac("sha256", secret).update(part0).digest("base64url").slice(0, 22);
+  const sigBuf = Buffer.from(sig, "utf8");
+  const expShortBuf = Buffer.from(expectedShortSig, "utf8");
+  if (sigBuf.length === expShortBuf.length && timingSafeEqual(sigBuf, expShortBuf)) {
+    const store = readTokenStore(dataDir);
+    const stored = store.tokens[part0];
+    if (!stored) return { status: 403, reason: "invalid" };
+    if (Date.now() > stored.exp) return { status: 410, reason: "expired" };
+    if (store.usedNonces.includes(stored.nonce)) return { status: 410, reason: "used" };
+    return { status: 200, payload: stored };
+  }
+
+  // Check expired legacy signSession token so expired returns 410 rather than 403
+  try {
+    const expectedFullSig = createHmac("sha256", secret).update(part0).digest("base64url");
+    const expFullBuf = Buffer.from(expectedFullSig, "utf8");
+    if (sigBuf.length === expFullBuf.length && timingSafeEqual(sigBuf, expFullBuf)) {
+      const parsed = JSON.parse(Buffer.from(part0, "base64url").toString("utf8"));
+      if (parsed && typeof parsed === "object" && parsed.exp && Date.now() > parsed.exp) {
+        return { status: 410, reason: "expired" };
+      }
+    }
+  } catch {}
+
+  return { status: 403, reason: "invalid" };
 }
 
 function checkMagicBytes(buffer: Buffer, filename: string): boolean {
@@ -101,39 +169,18 @@ PUBLIC_ROUTES.push(async (ctx) => {
   const token = ctx.path[1];
   const htmlPage = (t: string, b: string) => pageUpload(t, b, ctx.root);
 
-  let payload = verifySession<UploadTokenPayload>(token, getSessionSecret());
-  if (!payload) {
-    try {
-      const parts = token.split(".");
-      if (parts.length === 2) {
-        const [encoded, signature] = parts;
-        const expectedSig = (await import("node:crypto")).createHmac("sha256", getSessionSecret()).update(encoded).digest("base64url");
-        const sigBuf = Buffer.from(signature, "utf8");
-        const expBuf = Buffer.from(expectedSig, "utf8");
-        if (sigBuf.length === expBuf.length && (await import("node:crypto")).timingSafeEqual(sigBuf, expBuf)) {
-          const parsed = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8"));
-          if (parsed && typeof parsed === "object" && parsed.exp && Date.now() > parsed.exp) {
-            ctx.send(ctx.res, 410, htmlPage("Link expired", "<h1>Link expired</h1><p>This upload link has expired.</p>"));
-            return true;
-          }
-        }
-      }
-    } catch {}
-    
+  const resolved = resolveUploadToken(ctx.dataDir, token);
+  if (resolved.status === 410) {
+    const title = resolved.reason === "used" ? "Already used" : "Link expired";
+    const msg = resolved.reason === "used" ? "This upload link has already been used." : "This upload link has expired.";
+    ctx.send(ctx.res, 410, htmlPage(title, `<h1>${title}</h1><p>${msg}</p>`));
+    return true;
+  }
+  if (resolved.status === 403) {
     ctx.send(ctx.res, 403, htmlPage("Forbidden", "<h1>Forbidden</h1><p>Invalid or tampered upload link.</p>"));
     return true;
   }
-  
-  if (Date.now() > payload.exp) {
-    ctx.send(ctx.res, 410, htmlPage("Link expired", "<h1>Link expired</h1><p>This upload link has expired.</p>"));
-    return true;
-  }
-  
-  const nonces = readUsedNonces(ctx.dataDir);
-  if (nonces.includes(payload.nonce)) {
-    ctx.send(ctx.res, 410, htmlPage("Already used", "<h1>Already used</h1><p>This upload link has already been used.</p>"));
-    return true;
-  }
+  const payload = resolved.payload;
   
   if (ctx.method === "GET") {
     const html = htmlPage("Upload Photo", `<h1>Upload missing photo</h1><p class="muted">Please upload the missing photo for slot <strong>${safeHtml(payload.slotId)}</strong>.</p>
@@ -249,13 +296,13 @@ WORKSPACE_ROUTES.push(async (ctx) => {
       nonce: randomBytes(16).toString("hex"),
       exp: Date.now() + 24 * 60 * 60 * 1000
     };
-    const token = signSession(payload, getSessionSecret());
+    const token = createShortUploadToken(ctx.dataDir, payload);
     const relLink = `/u/${token}`;
     ctx.redirect(ctx.res, `/visits/${encodeURIComponent(visitId)}/slots?upload_link=${encodeURIComponent(relLink)}`);
     return true;
   }
   if (ctx.method === "POST" && ctx.path[0] === "visits" && ctx.path[2] === "slots" && ctx.path[4] === "sms") {
-    if (!vonageSmsStatus({ demo: ctx.isDemo, offline: ctx.isOffline }).enabled) {
+    if (process.env.JAGRO_ENABLE_HOMEOWNER_SMS !== "1" || !vonageSmsStatus({ demo: ctx.isDemo, offline: ctx.isOffline }).enabled) {
       ctx.send(ctx.res, 403, "SMS sending is disabled.", "text/plain");
       return true;
     }

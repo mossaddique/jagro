@@ -104,16 +104,16 @@ test("vonageSmsStatus enabled when key and secret set", () => {
   assert.equal(vonageSmsStatus().enabled, true);
 });
 
-test("sendSms 202 success (un-gated with default Jagro sender)", async () => {
+test("sendSms 202 success (defaults sender to Vonage APIs)", async () => {
   process.env.VONAGE_API_KEY = "k";
   process.env.VONAGE_API_SECRET = "s";
   await sendSms("+123", "Hello");
   assert.equal(reqs.length, 1);
   assert.match(reqs[0].body, /Hello/);
-  assert.match(reqs[0].body, /"from":"Jagro"/);
+  assert.match(reqs[0].body, /"from":"Vonage APIs"/);
 });
 
-test("POST /visits/:id/slots/:slotId/sms sends un-gated when Vonage creds are set", async () => {
+test("POST /visits/:id/slots/:slotId/sms stays gated off by default and sends when JAGRO_ENABLE_HOMEOWNER_SMS=1", async () => {
   process.env.VONAGE_API_KEY = "k";
   process.env.VONAGE_API_SECRET = "s";
   const rootDataDir = join(process.cwd(), "data");
@@ -122,6 +122,19 @@ test("POST /visits/:id/slots/:slotId/sms sends un-gated when Vonage creds are se
   writeFileSync(join(vDir, "checklist.json"), JSON.stringify({
     name: "V1", blocks: [{ segments: [{ items: [{ id: "i1", title: "Roof photo", type: "Image", parts: [{ id: "p1", label: "Roof" }] }] }] }]
   }));
+
+  // Off by default -> 403
+  const blockedRes = await fetch(`${webUrl}/visits/v1/slots/i1:p1/sms`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: "phone=%2B491510000001",
+    redirect: "manual",
+  });
+  assert.equal(blockedRes.status, 403);
+  assert.equal(reqs.length, 0);
+
+  // Flag enabled -> 303 + Vonage APIs sender
+  process.env.JAGRO_ENABLE_HOMEOWNER_SMS = "1";
   const smsRes = await fetch(`${webUrl}/visits/v1/slots/i1:p1/sms`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -132,9 +145,36 @@ test("POST /visits/:id/slots/:slotId/sms sends un-gated when Vonage creds are se
   assert.equal(reqs.length, 1);
   assert.match(reqs[0].body, /\/u\//);
 
+  // One-time link + QR code panel works without SMS flag
+  delete process.env.JAGRO_ENABLE_HOMEOWNER_SMS;
   const linkRes = await fetch(`${webUrl}/visits/v1/slots/i1:p1/link`, { method: "POST", redirect: "manual" });
   assert.equal(linkRes.status, 303);
-  assert.match(linkRes.headers.get("location") ?? "", /upload_link=%2Fu%2F/);
+  const loc = linkRes.headers.get("location") ?? "";
+  assert.match(loc, /upload_link=%2Fu%2F/);
+
+  const slotsHtml = await (await fetch(`${webUrl}${loc}`)).text();
+  assert.match(slotsHtml, /id="upload-link-url"/);
+  assert.match(slotsHtml, /id="copy-upload-link"/);
+  assert.match(slotsHtml, /<svg[^>]+role="img"[^>]+QR code for one-time upload link/);
+
+  const matchUrl = slotsHtml.match(/value="(https?:\/\/[^"]+\/u\/[^"]+)"/);
+  assert.ok(matchUrl, "Expected full copyable /u/:token URL");
+  const shortUrl = matchUrl[1];
+  assert.equal((await fetch(shortUrl)).status, 200);
+
+  const formBoundary = "----JagroShortTokenBoundary";
+  const pngBody = Buffer.concat([
+    Buffer.from(`--${formBoundary}\r\nContent-Disposition: form-data; name="photo"; filename="qr-slot.png"\r\nContent-Type: image/png\r\n\r\n`),
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x00]),
+    Buffer.from(`\r\n--${formBoundary}--`),
+  ]);
+  const uploadRes = await fetch(shortUrl, {
+    method: "POST",
+    headers: { "content-type": `multipart/form-data; boundary=${formBoundary}` },
+    body: pngBody,
+  });
+  assert.equal(uploadRes.status, 200);
+  assert.equal((await fetch(shortUrl)).status, 410);
 });
 
 test("sendSms 401 failure", async () => {

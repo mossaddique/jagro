@@ -39,6 +39,7 @@ import {
 } from "../../providers/src/index.ts";
 import { drawnState, WORDMARK } from "./brand.ts";
 import { beforeYouLeave, dashboardHtml, designHtml, summarize, type VisitRecord } from "./dashboard.ts";
+import { renderQrSvg } from "./qr.ts";
 import { PUBLIC_ROUTES, runRoutes, WORKSPACE_ROUTES, type RouteContext } from "./routes.ts";
 import "./upload-links.ts";
 
@@ -333,7 +334,7 @@ function resultsPage(): string {
 ${failuresContent}`, "/results");
 }
 
-function slotsPage(id: string, dir: string, notice = "", uploadLink = ""): string {
+function slotsPage(id: string, dir: string, notice = "", uploadLink = "", origin = ""): string {
   const checklist = JSON.parse(readFileSync(join(dir, "checklist.json"), "utf8")) as Checklist;
   const folder = join(dir, "photos");
   const photos = existsSync(folder) ? readdirSync(folder).filter((f) => IMAGE.test(f)).sort() : [];
@@ -399,7 +400,7 @@ function slotsPage(id: string, dir: string, notice = "", uploadLink = ""): strin
     const photoList = files.length
       ? `<div class="slot-photos">${files.map((f) => `<div class="slot-photo-item">${photoThumb(f)}<span>${esc(f)}</span>${moveForm(f, s.slotId)}</div>`).join("")}</div>`
       : `<p class="muted">No photo assigned yet${s.required ? " (required)" : ""}.</p>`;
-    const smsForm = (!isDemo() && vonageSmsStatus({ demo: isDemo(), offline: isOffline() }).enabled)
+    const smsForm = (process.env.JAGRO_ENABLE_HOMEOWNER_SMS === "1" && !isDemo() && vonageSmsStatus({ demo: isDemo(), offline: isOffline() }).enabled)
       ? `<form method="post" action="/visits/${esc(id)}/slots/${encodeURIComponent(s.slotId)}/sms" style="margin-top:0.5rem;display:flex;gap:0.5rem;flex-wrap:wrap"><input type="tel" name="phone" placeholder="+49..." required><button type="submit">Send upload link via SMS</button></form>`
       : "";
     const linkForm = !isDemo()
@@ -417,8 +418,31 @@ function slotsPage(id: string, dir: string, notice = "", uploadLink = ""): strin
     ? `<h2>Unassigned photos</h2><div class="slot-photos">${unplaced.map((f) => `<div class="slot-photo-item">${photoThumb(f)}<span>${esc(f)}</span>${moveForm(f)}</div>`).join("")}</div>`
     : "";
 
-  const linkBanner = uploadLink && uploadLink.startsWith("/u/")
-    ? `<p class="notice" role="status">One-time upload link created: <a href="${esc(uploadLink)}">Open upload link</a></p>`
+  const fullUploadUrl = uploadLink && uploadLink.startsWith("/u/") ? `${origin}${uploadLink}` : "";
+  const linkBanner = fullUploadUrl
+    ? `<section class="panel" aria-label="One-time homeowner upload link"><div class="row" style="justify-content:space-between;align-items:center;gap:var(--space-3);flex-wrap:wrap"><div style="flex:1 1 18rem;min-width:0"><h2 style="margin-top:0">One-time homeowner upload link</h2><p class="muted">Valid once for 24 hours. Share this link or scan the QR code.</p><div class="row" style="gap:var(--space-1);flex-wrap:wrap;align-items:center"><input type="text" id="upload-link-url" readonly value="${esc(fullUploadUrl)}" aria-label="One-time upload link URL" style="flex:1 1 14rem;min-width:0"><button type="button" id="copy-upload-link">Copy link</button><a class="button" href="${esc(uploadLink)}">Open upload form</a><span id="copy-upload-msg" class="muted" role="status"></span></div></div><div style="flex:0 0 auto">${renderQrSvg(fullUploadUrl)}</div></div></section>
+<script>
+const copyBtn = document.getElementById("copy-upload-link");
+if (copyBtn) {
+  copyBtn.addEventListener("click", async () => {
+    const input = document.getElementById("upload-link-url");
+    const status = document.getElementById("copy-upload-msg");
+    if (!input) return;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(input.value);
+      } else {
+        input.select();
+        document.execCommand("copy");
+      }
+      if (status) status.textContent = "Copied.";
+    } catch {
+      input.select();
+      if (status) status.textContent = "Selected. Press Ctrl+C or Cmd+C.";
+    }
+  });
+}
+</script>`
     : "";
   return page(`Photo slots - ${id}`, `${notice ? `<p class="notice" role="status">${esc(notice)}</p>` : ""}${linkBanner}
 <p><a href="/visits/${esc(id)}">Back to visit ${esc(id)}</a></p>
@@ -658,6 +682,13 @@ function send(res: ServerResponse, status: number, body: string | Buffer, type =
 const json = (res: ServerResponse, status: number, data: unknown) => send(res, status, JSON.stringify(data), "application/json");
 const redirect = (res: ServerResponse, to: string) => send(res, 303, "", "text/plain", { location: to });
 
+function requestOrigin(req: IncomingMessage): string {
+  const fwdProto = req.headers["x-forwarded-proto"];
+  const proto = (Array.isArray(fwdProto) ? fwdProto[0] : fwdProto)?.split(",")[0].trim() || "http";
+  const host = req.headers.host || "localhost";
+  return `${proto}://${host}`;
+}
+
 function denyDemo(req: IncomingMessage, res: ServerResponse) {
   const msg = "This workspace is in read-only demo mode. Changes are disabled.";
   if (req.headers.accept?.includes("application/json")) {
@@ -809,7 +840,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
   if (!dir) return send(res, 404, page("Not found", drawnState("not-found", `No visit named ${esc(id)}.`, "It may have been renamed.", `<a class="button" href="/visits">All visits</a>`, "h1")));
 
   if (method === "GET" && path.length === 2) return send(res, 200, visitPage(id, dir, url.searchParams.get("notice") ?? ""));
-  if (method === "GET" && path.length === 3 && path[2] === "slots") return send(res, 200, slotsPage(id, dir, url.searchParams.get("notice") ?? "", url.searchParams.get("upload_link") ?? ""));
+  if (method === "GET" && path.length === 3 && path[2] === "slots") return send(res, 200, slotsPage(id, dir, url.searchParams.get("notice") ?? "", url.searchParams.get("upload_link") ?? "", requestOrigin(req)));
   if (method === "GET" && path[2] === "filled.json") {
     const fPath = join(dir, "filled.json");
     if (existsSync(fPath)) return send(res, 200, readFileSync(fPath), "application/json");

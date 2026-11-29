@@ -24,7 +24,7 @@ export async function sendSms(to: string, text: string, cfg?: { baseUrl?: string
   
   const baseUrl = cfg?.baseUrl || process.env.VONAGE_MESSAGES_URL || "https://api.nexmo.com/v1/messages";
   const authHeader = getVonageAuthHeader();
-  const from = process.env.VONAGE_SMS_FROM || "Jagro";
+  const from = process.env.VONAGE_SMS_FROM || "Vonage APIs";
   
   let res: Response;
   try {

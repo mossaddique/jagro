@@ -48,7 +48,7 @@ Every external partner connects through isolated adapters in `packages/providers
 | Gradium | Spoken readout of open items before leaving the site | HTTPS TTS endpoint (`POST /visits/:id/aloud`) | Live when configured; pre-cached `.wav` replays at 0 calls in hosted demo |
 | Tavily | Verified regulatory standards and technical norms lookup | `rule-sources` CLI searching German standards (DIN VDE, TRGS, TAB) | Live API queries with disk cache and daily call cap protection |
 | ClickHouse | Columnar event store for visits, evaluations, and Loop 3 ledger | HTTPS plain SQL queries on port 8443 (`jagro_visits`, `jagro_item_events`) | Live when configured; powers `/open-causes` ledger; local disk fallback |
-| Vonage | Verify v2 two-factor sign-in for hosted workspace and homeowner SMS upload links | `/login`, `/verify` with signed HMAC session tokens; `/visits/:id/slots/:slotId/sms` | Live-verified (`PASS`); 2FA active in hosted mode with keys; public demo runs open without sign-in |
+| Vonage | Verify v2 two-factor sign-in for hosted workspace (plus flag-gated Messages SMS) | `/login`, `/verify` with signed HMAC session tokens; `POST /visits/:id/slots/:slotId/sms` | Verify v2 SMS code delivery passed live and 2FA is active in hosted mode with keys; homeowner SMS stays behind `JAGRO_ENABLE_HOMEOWNER_SMS=1` (off by default) while every slot generates a copyable `/u/:token` URL and QR code |
 | Aikido | Repository security analysis and upload route security audit | Connected to `mossaddique/jagro` GitHub repo + `docs/UPLOAD_SECURITY_REPORT.md` | Connected to repo; pre-merge and post-push checks verified |
 
 ## Evaluation results and honest metrics

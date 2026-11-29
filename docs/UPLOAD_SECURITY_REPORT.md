@@ -30,7 +30,8 @@ Uploaded filenames are extracted from `multipart/form-data` and sanitized using 
 Since this endpoint accepts user content, it follows strong server-level CSP rules: `default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self'; media-src 'self' blob:` effectively neutralizing any active scripts in case a spoofed image slips through.
 
 ## Vonage SMS Integration & Aikido Notice
-Live Vonage verification passed on 29 November 2026: `GET /account/get-balance` returned `200`, and Vonage Verify v2 (`startVerify`) succeeded with `VONAGE_API_KEY`, `VONAGE_API_SECRET`, and `VONAGE_TO_NUMBER`.
-- Hosted two-factor sign-in via Vonage Verify v2 is active whenever `JAGRO_HOSTED=1` and `VONAGE_API_KEY` + `VONAGE_API_SECRET` are configured (kept off for local `make serve` and for the public keyless `JAGRO_HOSTED_DEMO=1` preview).
-- Homeowner SMS link sending on `/visits/:id/slots` is un-gated via `vonageSmsStatus` (`VONAGE_API_KEY` + `VONAGE_API_SECRET`, defaulting sender ID to `Jagro` unless `VONAGE_SMS_FROM` is provided). One-time signed `/u/:token` link creation is also available without SMS on editable workspaces and hosted demos.
+Live Vonage Verify v2 verification passed on 29 November 2026: `GET /account/get-balance` returned `200`, `startVerify` succeeded with SMS code delivery confirmed on the recipient handset (`status: "delivered"` in Vonage records).
+- Hosted two-factor sign-in via Vonage Verify v2 is enabled whenever `JAGRO_HOSTED=1` and `VONAGE_API_KEY` + `VONAGE_API_SECRET` are configured (kept off for local `make serve` and for the public keyless `JAGRO_HOSTED_DEMO=1` preview).
+- Homeowner SMS link sending via the Messages API was rejected at US carrier delivery (`status: "rejected"`, error `1120` on an un-registered sender to a US number), so the SMS send UI and `POST /visits/:id/slots/:slotId/sms` route remain behind `JAGRO_ENABLE_HOMEOWNER_SMS=1` (off by default).
+- Loop 2 does not depend on SMS: every photo slot exposes `"Create one-time upload link"`, rendering a copyable signed single-use `/u/:token` URL and an inline ISO/IEC 18004 SVG QR code (`packages/web/src/qr.ts`).
 - Aikido is connected to `mossaddique/jagro`, and its automated check-run / status on `main` is verified after pushing the integrated release commit.
