@@ -659,6 +659,7 @@ document.getElementById("new-visit-form").addEventListener("submit", async (e) =
     visitId = out.id;
     break;
   }
+  await releaseWalkthroughVideoSession();
   await saveVisitLocation(visitId);
 
   for (let idx = 0; idx < pickedFiles.length; idx++) {

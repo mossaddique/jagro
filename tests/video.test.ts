@@ -12,12 +12,16 @@ import { fill } from "../packages/pipeline/src/fill.ts";
 import type { Filled } from "../packages/pipeline/src/types.ts";
 import {
   analyzeWalkthroughVideo,
+  askWalkthroughVideo,
   formatVideoClock,
   getQuotaStatus,
   getUsage,
   MAX_VIDEO_BYTES,
+  releaseWalkthroughVideo,
   resetUsage,
   validateVideoReply,
+  validateVideoSearchReply,
+  VIDEO_SEARCH_SCHEMA,
   videoFrameFilename,
   videoFrameLabelFromFilename,
 } from "../packages/providers/src/index.ts";
@@ -450,12 +454,101 @@ test("/video-intake route, /new controls, and checklist evidence rendering for v
           body: Buffer.from("fake-mov-data"),
         });
         assert.equal(okRes.status, 200);
-        const json = (await okRes.json()) as { transcript: unknown[]; moments: unknown[] };
+        const json = (await okRes.json()) as { transcript: unknown[]; moments: unknown[]; videoSessionId?: string };
         assert.equal(json.transcript.length, 2);
         assert.equal(json.moments.length, 1);
+        assert.equal(typeof json.videoSessionId, "string");
+        assert.ok(json.videoSessionId && json.videoSessionId.length > 0);
+
+        const badAskJson = await fetch(`${baseUrl}/video-intake/ask`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: "{not-json",
+        });
+        assert.equal(badAskJson.status, 400);
+
+        const emptyAskQuery = await fetch(`${baseUrl}/video-intake/ask`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ videoSessionId: json.videoSessionId, query: "   " }),
+        });
+        assert.equal(emptyAskQuery.status, 400);
+
+        const missingAskSession = await fetch(`${baseUrl}/video-intake/ask`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ videoSessionId: "missing-session", query: "solar roof" }),
+        });
+        assert.equal(missingAskSession.status, 404);
+
+        const savedPayload = mockInteractionPayload;
+        mockInteractionPayload = {
+          steps: [
+            {
+              type: "model_output",
+              parts: [
+                {
+                  type: "text",
+                  text: JSON.stringify({
+                    matches: [{ timeSeconds: 18, reason: "Solar panels are visible on the south roof." }],
+                  }),
+                },
+              ],
+            },
+          ],
+        };
+        try {
+          const askRes = await fetch(`${baseUrl}/video-intake/ask`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ videoSessionId: json.videoSessionId, query: "solar roof" }),
+          });
+          assert.equal(askRes.status, 200);
+          const askJson = (await askRes.json()) as { matches: { timeSeconds: number; reason: string }[] };
+          assert.equal(askJson.matches.length, 1);
+          assert.equal(askJson.matches[0].timeSeconds, 18);
+        } finally {
+          mockInteractionPayload = savedPayload;
+        }
+
+        const delRes = await fetch(`${baseUrl}/video-intake/${encodeURIComponent(json.videoSessionId!)}`, {
+          method: "DELETE",
+        });
+        assert.equal(delRes.status, 200);
+        const delJson = (await delRes.json()) as { deleted: boolean };
+        assert.equal(delJson.deleted, true);
+
+        const delAgainRes = await fetch(`${baseUrl}/video-intake/${encodeURIComponent(json.videoSessionId!)}`, {
+          method: "DELETE",
+        });
+        assert.equal(delAgainRes.status, 200);
+        assert.equal(((await delAgainRes.json()) as { deleted: boolean }).deleted, false);
+
+        pollStates = ["ACTIVE"];
+        const okRes2 = await fetch(`${baseUrl}/video-intake?filename=walk2.mp4`, {
+          method: "POST",
+          headers: { "content-type": "video/mp4" },
+          body: Buffer.from("fake-mp4-data-2"),
+        });
+        assert.equal(okRes2.status, 200);
+        const json2 = (await okRes2.json()) as { videoSessionId: string };
+        const relRes = await fetch(`${baseUrl}/video-intake/release`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ videoSessionId: json2.videoSessionId }),
+        });
+        assert.equal(relRes.status, 200);
+        assert.equal(((await relRes.json()) as { deleted: boolean }).deleted, true);
 
         const newHtml = await (await fetch(`${baseUrl}/new`)).text();
         assert.match(newHtml, /id="walkthrough-video"/);
+        assert.match(newHtml, /id="walkthrough-player"/);
+        assert.match(newHtml, /id="video-finder"/);
+        assert.match(newHtml, /id="video-search-input"/);
+        assert.match(newHtml, /Find a moment in the video/);
+        assert.match(newHtml, /id="video-search-status"/);
+        assert.match(newHtml, /id="video-search-results"/);
+        assert.match(newHtml, /releaseWalkthroughVideoSession/);
         assert.match(newHtml, /id="add-video-btn"[^>]*>Add a walkthrough video</);
         assert.match(newHtml, /id="video-status"/);
         assert.match(newHtml, /Watching your video/);
@@ -474,4 +567,129 @@ test("/video-intake route, /new controls, and checklist evidence rendering for v
     resetUsage();
     server.close();
   }
+});
+
+test("validateVideoSearchReply caps at 5 matches and rejects invalid payloads", () => {
+  const seven = Array.from({ length: 7 }, (_, i) => ({
+    timeSeconds: i * 3,
+    reason: `Match ${i} visible in frame.`,
+  }));
+  const valid = validateVideoSearchReply(JSON.stringify({ matches: seven }));
+  assert.equal(valid.length, 5);
+  assert.equal(valid[0].timeSeconds, 0);
+  assert.equal(valid[4].timeSeconds, 12);
+
+  assert.throws(() => validateVideoSearchReply("[]"), /must be a JSON object/);
+  assert.throws(() => validateVideoSearchReply({}), /matches array/);
+  assert.throws(() => validateVideoSearchReply({ matches: [{ timeSeconds: -2, reason: "Bad." }] }), /non-negative finite/);
+  assert.throws(() => validateVideoSearchReply({ matches: [{ timeSeconds: 1, reason: "  " }] }), /non-empty string/);
+});
+
+test("keepRemoteFile retains Gemini file for askWalkthroughVideo, enforces cap, and releaseWalkthroughVideo deletes it", async () => {
+  const quotaFile = join(tempDir, "quota-video-search.json");
+  recordedCalls.length = 0;
+  pollStates = ["ACTIVE"];
+  nextInteractionStatus = 200;
+  resetUsage();
+  const savedPayload = mockInteractionPayload;
+
+  await withEnv(
+    {
+      JAGRO_MODE: "cloud",
+      GEMINI_API_KEY: "test-video-key",
+      JAGRO_GEMINI_FILES_UPLOAD_URL: `${mockBaseUrl}/upload/v1beta/files`,
+      JAGRO_GEMINI_FILES_BASE_URL: `${mockBaseUrl}/v1beta`,
+      JAGRO_GEMINI_INTERACTIONS_URL: `${mockBaseUrl}/v1beta/interactions`,
+      JAGRO_VIDEO_POLL_MS: "1",
+      JAGRO_QUOTA_FILE: quotaFile,
+    },
+    async () => {
+      const bytes = Buffer.from("fake-mp4-retain");
+      const result = await analyzeWalkthroughVideo(bytes, "video/mp4", { keepRemoteFile: true });
+      assert.ok(result.videoSessionId, "expected videoSessionId when keepRemoteFile is true");
+      assert.equal(
+        recordedCalls.some((c) => c.method === "DELETE"),
+        false,
+        "remote file should not be deleted during keepRemoteFile analysis",
+      );
+      assert.equal(getUsage().model_calls, 1);
+
+      // askWalkthroughVideo sends Interactions request with VIDEO_SEARCH_SCHEMA and counts 1 call
+      recordedCalls.length = 0;
+      mockInteractionPayload = {
+        steps: [
+          {
+            type: "model_output",
+            parts: [
+              {
+                type: "text",
+                text: JSON.stringify({
+                  matches: Array.from({ length: 6 }, (_, i) => ({
+                    timeSeconds: i * 4,
+                    reason: `Solar roof seen at ${i * 4}s.`,
+                  })),
+                }),
+              },
+            ],
+          },
+        ],
+      };
+
+      const matches = await askWalkthroughVideo(result.videoSessionId!, "Show where the solar roof appears");
+      assert.equal(matches.length, 5);
+      assert.equal(getUsage().model_calls, 2);
+      assert.equal(getQuotaStatus().daily_model_calls, 2);
+      assert.equal(recordedCalls.length, 1);
+      assert.equal(recordedCalls[0].method, "POST");
+      assert.equal(recordedCalls[0].url, "/v1beta/interactions");
+      assert.equal(recordedCalls[0].headers["api-revision"], "2026-05-20");
+      const reqBody = JSON.parse(recordedCalls[0].bodyText) as {
+        store: boolean;
+        response_format: { schema: unknown };
+        input: { type: string; text?: string }[];
+      };
+      assert.equal(reqBody.store, false);
+      assert.deepEqual(reqBody.response_format.schema, VIDEO_SEARCH_SCHEMA);
+      assert.match(reqBody.input[1].text || "", /"Show where the solar roof appears"/);
+
+      await assert.rejects(() => askWalkthroughVideo(result.videoSessionId!, "  "), /Search query is required/);
+      await assert.rejects(() => askWalkthroughVideo("unknown-id", "roof"), /expired or was not found/);
+
+      // Daily cap blocks askWalkthroughVideo
+      const today = new Date().toISOString().slice(0, 10);
+      writeFileSync(quotaFile, JSON.stringify({ date: today, model_calls: 300 }));
+      await assert.rejects(
+        () => askWalkthroughVideo(result.videoSessionId!, "meter"),
+        /Daily limit of 300 model calls reached/,
+      );
+
+      // releaseWalkthroughVideo deletes remote file and removes session
+      recordedCalls.length = 0;
+      const released = await releaseWalkthroughVideo(result.videoSessionId!);
+      assert.equal(released, true);
+      assert.equal(
+        recordedCalls.some((c) => c.method === "DELETE" && c.url === "/v1beta/files/video-abc123"),
+        true,
+      );
+      assert.equal(await releaseWalkthroughVideo(result.videoSessionId!), false);
+      await assert.rejects(() => askWalkthroughVideo(result.videoSessionId!, "roof"), /expired or was not found/);
+
+      // Error during keepRemoteFile: true still deletes remote file immediately
+      recordedCalls.length = 0;
+      writeFileSync(quotaFile, JSON.stringify({ date: today, model_calls: 0 }));
+      pollStates = ["ACTIVE"];
+      nextInteractionStatus = 400;
+      await assert.rejects(
+        () => analyzeWalkthroughVideo(bytes, "video/mp4", { keepRemoteFile: true }),
+        /status 400/,
+      );
+      assert.equal(
+        recordedCalls.some((c) => c.method === "DELETE" && c.url === "/v1beta/files/video-abc123"),
+        true,
+      );
+    },
+  );
+  mockInteractionPayload = savedPayload;
+  nextInteractionStatus = 200;
+  resetUsage();
 });
