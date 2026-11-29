@@ -53,6 +53,7 @@ import {
   type MapsRuntimeConfig,
 } from "./location-intake.ts";
 import { renderQrSvg } from "./qr.ts";
+import { renderNewVisitGuidedActionHtml, renderNewVisitGuidedScript, renderVisitGuidedCaptureLinkHtml } from "./guided-capture.ts";
 import { PUBLIC_ROUTES, runRoutes, WORKSPACE_ROUTES, type RouteContext } from "./routes.ts";
 import { getUpstreamUrl, tryProxyToUpstream } from "./upstream-proxy.ts";
 import "./upload-links.ts";
@@ -362,6 +363,7 @@ function newVisitPage(mapsCfg?: MapsRuntimeConfig): string {
     <input type="file" id="photos" accept="image/*" multiple class="sr-only">
     <p class="reason" id="photo-count" role="status">No photos added yet.</p>
     <div class="thumbs" id="photo-thumbs"></div>
+    ${renderNewVisitGuidedActionHtml()}
     ${renderVideoIntakeControlsHtml()}
   </div>
 
@@ -590,6 +592,7 @@ audioUploadInput.addEventListener("change", async (e) => {
   audioUploadInput.value = "";
 });
 ${renderVideoIntakeScript()}
+${renderNewVisitGuidedScript()}
 
 const changeBtn = document.getElementById("change-checklist-btn");
 const pickerEl = document.getElementById("checklist-picker");
@@ -672,12 +675,13 @@ document.getElementById("new-visit-form").addEventListener("submit", async (e) =
   await saveVisitLocation(visitId);
 
   for (let idx = 0; idx < pickedFiles.length; idx++) {
-    const file = pickedFiles[idx];
+    const rawFile = pickedFiles[idx];
+    const prepared = typeof jagroPrepareAndInspectPhoto === "function" ? await jagroPrepareAndInspectPhoto(rawFile, rawFile.name) : { blob: rawFile, filename: rawFile.name };
     progressLine.textContent = "Reading " + photoWord;
     progressSub.textContent = "Uploading photo " + (idx + 1) + " of " + pickedFiles.length + ".";
-    let target = "/visits/" + encodeURIComponent(visitId) + "/photos/" + encodeURIComponent(file.name);
-    if (location.hostname.endsWith(".vercel.app") && file.size > 4 * 1024 * 1024) target = "/upload-proxy" + target;
-    const putRes = await fetch(target, { method: "PUT", body: file });
+    let target = "/visits/" + encodeURIComponent(visitId) + "/photos/" + encodeURIComponent(prepared.filename);
+    if (location.hostname.endsWith(".vercel.app") && prepared.blob.size > 4 * 1024 * 1024) target = "/upload-proxy" + target;
+    const putRes = await fetch(target, { method: "PUT", body: prepared.blob });
     if (!putRes.ok) {
       const err = await putRes.json().catch(() => ({}));
       msgEl.textContent = err.error || "Could not save photo.";
@@ -1072,6 +1076,7 @@ function openCardHtml(
       <div class="row" style="gap:var(--space-1)">
         <label class="button primary" for="slot-up-${esc(itemId)}">Add photo</label>
         <input type="file" id="slot-up-${esc(itemId)}" class="slot-photo-upload sr-only" data-slot="${esc(slotId)}" accept="image/*">
+        ${renderVisitGuidedCaptureLinkHtml(id, slotId)}
         <form method="post" action="/visits/${esc(id)}/slots/${encodeURIComponent(slotId)}/link" style="display:inline"><button type="submit">Send link to homeowner</button></form>
       </div>
       ${linkPanel}
@@ -1309,6 +1314,7 @@ ${modeNote ? `<p class="note">${esc(modeNote)}</p>` : ""}
   <div class="row">
     <div><label for="photos">Add photos</label><input type="file" id="photos" accept="image/*" multiple></div>
     <div><label for="transcript">${hasTranscript ? "Replace the conversation" : "Add the conversation"}</label><input type="file" id="transcript" accept=".json,.txt,application/json,text/plain"></div>
+    ${renderVisitGuidedCaptureLinkHtml(id)}
     <form method="post" action="/visits/${esc(id)}/fill"><button class="primary" type="submit">Fill checklist</button></form>
   </div>
   <p class="reason" id="msg" role="status">${photos.length} photos, ${hasTranscript ? "conversation added" : "no conversation yet"}.</p>
@@ -1369,7 +1375,7 @@ document.getElementById("transcript").addEventListener("change", (e) => send(e.t
     ${renderVisitAddressHeaderHtml(visitLocation, mapsCfg)}
     <p class="visit-summary" id="visit-counts">${filledCount} of ${answers.length} filled, ${openCount} still open, ${risksCount} ${risksCount === 1 ? "risk" : "risks"}</p>
   </div>
-  ${aloudBtn}
+  <div class="row" style="gap:var(--space-1);align-items:center">${renderVisitGuidedCaptureLinkHtml(id)}${aloudBtn}</div>
 </div>`;
 
   const tabBarHtml = `<div class="tabs" role="tablist" aria-label="Visit sections">
@@ -1406,7 +1412,7 @@ document.getElementById("transcript").addEventListener("change", (e) => send(e.t
   </div>
 </details>`;
 
-  const tabBHtml = `${renderVisitAddressChecklistHtml(visitLocation)}${checklistSectionTable(id, dir, checklist, filled, source)}${techDetailsHtml}`;
+  const tabBHtml = `${renderVisitAddressChecklistHtml(visitLocation)}<div class="row" style="margin-bottom:var(--space-2)">${renderVisitGuidedCaptureLinkHtml(id)}</div>${checklistSectionTable(id, dir, checklist, filled, source)}${techDetailsHtml}`;
 
   const flagItems = filled.flags.map((f, idx) => {
     const isSeen = Boolean(filled.seenFlags?.includes(f.rule) || filled.seenFlags?.includes(idx) || filled.seenFlags?.includes(String(idx)));

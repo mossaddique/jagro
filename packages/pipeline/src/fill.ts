@@ -12,6 +12,7 @@ import { flag, type Rule } from "./flags.ts";
 import { reconcile, type Mapping } from "./reconcile.ts";
 import type { Filled, Usage } from "./types.ts";
 import { applyVerifyChecks, listen, mapTemplate, perceive, readTemplateMapping, verify } from "./stages.ts";
+import { readCaptureState } from "./photo-quality.ts";
 import { loadVisit } from "./visit.ts";
 import { logLedgerEvent } from "./ledger.ts";
 import { basename } from "node:path";
@@ -83,8 +84,13 @@ export async function fill(
     try { previousFilled = JSON.parse(readFileSync(filledPath, "utf8")); } catch {}
   }
 
+  const captureState = readCaptureState(dir);
   const overrides = opts.overrides ?? previousFilled?.overrides ?? {};
-  const slotOverrides = opts.slotOverrides ?? previousFilled?.slotOverrides;
+  const mergedSavedSlots =
+    Object.keys(captureState.slotOverrides).length || previousFilled?.slotOverrides
+      ? { ...captureState.slotOverrides, ...(previousFilled?.slotOverrides ?? {}) }
+      : undefined;
+  const slotOverrides = opts.slotOverrides ?? mergedSavedSlots;
   const seenFlags = opts.seenFlags ?? previousFilled?.seenFlags;
 
   let date = opts.date ?? previousFilled?.date;

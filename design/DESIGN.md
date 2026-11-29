@@ -139,6 +139,7 @@ Each is shown live at `/design`.
 | Status chip | `.state.ok`, `.mild`, `.severe`, `.seen` | The word first. Never colour alone |
 | Filter bar | `.filter-bar` | Date range filter form for queues and lists |
 | Slot card | `.slot-card`, `.slots-grid` | Photo slots grouped by item and part with move controls |
+| Guided capture | `.capture-panel`, `.capture-steps` | Step-by-step phone photo intake with plain retake notices and slot status |
 | Evidence line | `.ev` | A thumbnail that opens the photo, or the quoted words with the time |
 | Error notice | `.notice` | What happened, that nothing was lost, what to do |
 | Plain note | `.note` | A state that is not an error: models switched off, offline |

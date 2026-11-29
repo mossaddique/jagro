@@ -93,4 +93,4 @@ export type Filled = {
 
 export type Photo = { file: string; obs: Observations };
 
-export type Visit = { dir: string; checklist: Checklist; transcript: Transcript | null; photos: Photo[]; facts: Fact[] };
+export type Visit = { dir: string; checklist: Checklist; transcript: Transcript | null; photos: Photo[]; facts: Fact[]; unperceived?: string[] };

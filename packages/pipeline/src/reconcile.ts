@@ -228,7 +228,7 @@ function hasAnySlotOverride(file: string, slotOverrides?: Record<string, string>
 }
 
 /** Upload slots. Usable photos go to the first slot whose title matches their category. */
-function answerImage(item: Item, photos: Photo[], mapping: Mapping, taken: Set<string>, template: TemplateMap | null, slotOverrides?: Record<string, string>): FilledItem {
+function answerImage(item: Item, photos: Photo[], mapping: Mapping, taken: Set<string>, template: TemplateMap | null, slotOverrides?: Record<string, string>, unperceived: string[] = []): FilledItem {
   const slots: Record<string, string[]> = {};
   const files: string[] = [];
   const byFile = new Map(photos.map((p) => [p.file, p]));
@@ -238,9 +238,15 @@ function answerImage(item: Item, photos: Photo[], mapping: Mapping, taken: Set<s
     const own = template?.slots.find((s) => s.item === item.id && s.part === part.id && s.category);
     const rule = own ? { category: own.category as string } : mapping.slots.find((s) => titleHas(text, s.titles));
     const max = part.maxAttachments ?? 50;
-    const manual = photos.filter((p) => matchesSlotOverride(p.file, item.id, part.id, slotOverrides) && !taken.has(`${item.id}:${p.file}`));
-    let fit = rule ? photos.filter((p) => !hasAnySlotOverride(p.file, slotOverrides) && p.obs.quality?.usable && p.obs.category === rule.category && !taken.has(`${item.id}:${p.file}`)) : [];
     const wantsMeter = needsReadableMeter(text);
+    const manualPerceived = photos.filter((p) => matchesSlotOverride(p.file, item.id, part.id, slotOverrides) && !taken.has(`${item.id}:${p.file}`));
+    const manualOffline: Photo[] = !wantsMeter
+      ? unperceived
+          .filter((f) => !byFile.has(f) && matchesSlotOverride(f, item.id, part.id, slotOverrides) && !taken.has(`${item.id}:${f}`))
+          .map((f) => ({ file: f, obs: { category: "other", observations: [], quality: { blur: false, usable: true } } }))
+      : [];
+    const manual = [...manualPerceived, ...manualOffline];
+    let fit = rule ? photos.filter((p) => !hasAnySlotOverride(p.file, slotOverrides) && p.obs.quality?.usable && p.obs.category === rule.category && !taken.has(`${item.id}:${p.file}`)) : [];
     if (wantsMeter) fit = [...fit].sort((a, b) => Number(hasReadableMeter(b)) - Number(hasReadableMeter(a)));
     slots[part.id] = [...manual, ...fit].slice(0, max).map((p) => p.file);
     for (const f of slots[part.id]) { taken.add(`${item.id}:${f}`); files.push(f); }
@@ -420,7 +426,7 @@ export function reconcile(
       ? { id: `template:${own.fact}`, titles: [], types: [item.type], fact: own.fact as string, ...(rangeFallback ? { ranges: rangeFallback } : {}), ...(fallbackChoice?.map ? { fallbackMap: fallbackChoice.map } : {}), map: own.parts.map((p) => ({ when: p.when.map(lower), part: [], partId: p.part })) }
       : mapping.choices.find((c) => c.types.includes(item.type) && titleHas(item.title, c.titles));
     if (item.type === "Signature") out = { ...base(item), value: null, status: "needs human", evidence: [], reason: "A person signs." };
-    else if (item.type === "Image") out = answerImage(item, visit.photos, mapping, taken, template, slotOverrides);
+    else if (item.type === "Image") out = answerImage(item, visit.photos, mapping, taken, template, slotOverrides, visit.unperceived ?? []);
     else if (item.type === "Freetext") {
       const fRule = mapping.freetext.find((f) => titleHas(item.title, f.titles));
       if (fRule?.fact === "note") noteSlots.push({ item, rule: fRule });
