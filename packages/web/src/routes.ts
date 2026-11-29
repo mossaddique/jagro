@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { demoActionsHandler } from "./demo-actions.ts";
 import { openCausesRoute } from "./open-causes.ts";
 import { handleResults } from "./results.ts";
 import { speechRoute } from "./speech-route.ts";
@@ -29,7 +30,7 @@ export type RouteHandler = (ctx: RouteContext) => Promise<boolean> | boolean;
 export const PUBLIC_ROUTES: RouteHandler[] = [];
 
 /** Workspace routes checked after session auth and before built-in routes. */
-export const WORKSPACE_ROUTES: RouteHandler[] = [handleResults, speechRoute, openCausesRoute];
+export const WORKSPACE_ROUTES: RouteHandler[] = [demoActionsHandler, handleResults, speechRoute, openCausesRoute];
 
 /** Run registered route handlers until one handles the request. */
 export async function runRoutes(handlers: RouteHandler[], ctx: RouteContext): Promise<boolean> {

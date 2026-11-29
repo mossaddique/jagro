@@ -1,7 +1,8 @@
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { type RouteContext } from "./routes.ts";
 import { getLedgerDir, loadLearnedRules, undoLearnedMapping, type FirstFillEvent } from "../../pipeline/src/ledger.ts";
+import type { Filled } from "../../pipeline/src/types.ts";
 import { clickhouseStatus, loadOpenCausesFromClickHouse } from "../../providers/src/clickhouse.ts";
 
 function esc(s: string) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
@@ -10,6 +11,10 @@ export async function openCausesRoute(ctx: RouteContext): Promise<boolean> {
   const { req, res, path, method, send, page, redirect, readBody } = ctx;
 
   if (method === "POST" && path[0] === "open-causes" && path[1] === "undo") {
+    if (ctx.isDemo && !ctx.isHostedDemo) {
+      send(res, 403, "This workspace is in read-only demo mode. Changes are disabled.", "text/plain");
+      return true;
+    }
     const form = new URLSearchParams((await readBody(req)).toString("utf8"));
     const id = form.get("id");
     if (id) undoLearnedMapping(id);
@@ -46,6 +51,27 @@ export async function openCausesRoute(ctx: RouteContext): Promise<boolean> {
         }
         causes = [...map.entries()].map(([itemId, st]) => ({ itemId, label: st.label, openCount: st.open.size, totalCount: st.total.size })).filter(c => c.openCount > 0).sort((a, b) => b.openCount - a.openCount).slice(0, 100);
       }
+    }
+
+    if (causes.length === 0 && existsSync(ctx.visitsDir)) {
+      const map = new Map<string, { label: string; open: Set<string>; total: Set<string> }>();
+      for (const vid of readdirSync(ctx.visitsDir).sort()) {
+        const fPath = join(ctx.visitsDir, vid, "filled.json");
+        if (!existsSync(fPath)) continue;
+        try {
+          const filled = JSON.parse(readFileSync(fPath, "utf8")) as Filled;
+          for (const itemId of filled.order || Object.keys(filled.items || {})) {
+            const it = filled.items?.[itemId];
+            if (!it || it.type === "Signature") continue;
+            if (!map.has(itemId)) map.set(itemId, { label: it.title, open: new Set(), total: new Set() });
+            const st = map.get(itemId)!;
+            st.total.add(vid);
+            const wasOpen = it.status !== "filled" && !(it.type === "Freetext" && it.status === "missing");
+            if (wasOpen) st.open.add(vid);
+          }
+        } catch {}
+      }
+      causes = [...map.entries()].map(([itemId, st]) => ({ itemId, label: st.label, openCount: st.open.size, totalCount: st.total.size })).filter(c => c.openCount > 0).sort((a, b) => b.openCount - a.openCount).slice(0, 100);
     }
 
     const rules = loadLearnedRules();

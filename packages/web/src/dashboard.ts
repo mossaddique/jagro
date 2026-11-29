@@ -144,22 +144,89 @@ ${barList(s.sources.map((x) => ({ label: x.label, value: x.count, note: String(x
 </div>${TIP}`;
 }
 
+/** Calculates the seriousness ranking for open checklist items (1 = most urgent, 4 = lowest urgency). */
+export function itemSeriousnessRank(item: FilledItem, flags: { level: string; topic: string; text: string; rule: string }[] = []): number {
+  const t = (item.title || "").toLowerCase();
+  const r = (item.reason || "").toLowerCase();
+
+  // Tier 1: High-severity flags / safety & unusable photo issues (asbestos, meter cabinet hazard, blur/unusable roof photo)
+  const isSafetyOrUnusable =
+    r.includes("blur") ||
+    r.includes("unusable") ||
+    r.includes("not usable") ||
+    r.includes("no usable photo") ||
+    t.includes("asbestos") ||
+    r.includes("asbestos") ||
+    t.includes("hazard") ||
+    flags.some((f) => {
+      if (f.level !== "high") return false;
+      const fTopic = (f.topic || "").toLowerCase();
+      const fText = (f.text || "").toLowerCase();
+      if (fTopic.includes("meter") && (t.includes("meter") || t.includes("cabinet"))) return true;
+      if (fTopic.includes("asbestos") && (t.includes("asbestos") || r.includes("asbestos"))) return true;
+      if (fTopic && t.includes(fTopic)) return true;
+      return false;
+    });
+  if (isSafetyOrUnusable) return 1;
+
+  // Tier 2: Conflicts (e.g. Roof pitch: the sources disagree)
+  if (item.status === "conflict" || r.includes("disagree") || r.includes("sources disagree")) return 2;
+
+  // Tier 4: Lower-urgency administrative/commercial questions LAST
+  const isAdmin =
+    t.includes("competing offer") ||
+    t.includes("offer received") ||
+    t.includes("listed") ||
+    t.includes("heritage protection") ||
+    t.includes("date of birth") ||
+    t.includes("power of attorney") ||
+    t.includes("financing") ||
+    t.includes("commercial") ||
+    t.includes("when should") ||
+    t.includes("timeline") ||
+    t.includes("budget") ||
+    t.includes("payment");
+  if (isAdmin) return 4;
+
+  // Tier 3: Missing photos & technical/measurement items
+  return 3;
+}
+
 /** The consultant's list for one visit: what to capture before driving away. Empty when nothing is open. */
 export function beforeYouLeave(filled: Filled): string {
-  const todo: string[] = [];
+  const answers = filled.order.map((id) => filled.items[id]).filter((i) => i.type !== "Signature");
+  const done = answers.filter((i) => i.status === "filled").length;
+  const unseenHigh = filled.flags.filter(
+    (f, idx) =>
+      f.level === "high" &&
+      !(filled.seenFlags?.includes(f.rule) || filled.seenFlags?.includes(idx) || filled.seenFlags?.includes(String(idx))),
+  ).length;
+
+  const openEntries: { id: string; item: FilledItem; rank: number }[] = [];
   for (const id of filled.order) {
     const i = filled.items[id];
     if (!isOpen(i)) continue;
-    const link = `<a href="#${encodeURIComponent(id)}">${esc(i.title)}</a>`;
-    if (i.type === "Image") todo.push(`<li><span class="state severe">Photo</span><span>Take ${link}${i.reason ? `. ${esc(i.reason)}` : ""}</span></li>`);
-    else if (i.status === "missing") todo.push(`<li><span class="state mild">Ask</span><span>${link}</span></li>`);
-    else todo.push(`<li><span class="state mild">Check</span><span>${link}${i.status === "conflict" ? ": the sources disagree" : ": Jagro is not sure. Check it yourself"}</span></li>`);
+    openEntries.push({ id, item: i, rank: itemSeriousnessRank(i, filled.flags) });
   }
-  // The loop counts every answer except the signature, which is always a person's job.
-  const answers = filled.order.map((id) => filled.items[id]).filter((i) => i.type !== "Signature");
-  const done = answers.filter((i) => i.status === "filled").length;
-  if (!todo.length) return drawnState("nothing-open", "Nothing left open. You can leave.", "Every answer is filled. The planner takes it from here.");
-  return `<div class="band"><div class="loop">${ring(done, answers.length)}<div><h2>Not yet. ${todo.length} ${todo.length === 1 ? "thing is" : "things are"} still open.</h2></div></div>
+
+  // Sort strictly by seriousness tier (1 to 4)
+  openEntries.sort((a, b) => a.rank - b.rank);
+
+  if (!openEntries.length && unseenHigh === 0) {
+    return drawnState("nothing-open", "Nothing left open. Ready to plan.", "Every answer is filled. The planner takes it from here.");
+  }
+  if (!openEntries.length) {
+    return drawnState("nothing-open", "Nothing left open. You can leave.", "Every answer is filled. The planner takes it from here.");
+  }
+
+  const todo = openEntries.map(({ id, item: i }) => {
+    const link = `<a href="#${encodeURIComponent(id)}">${esc(i.title)}</a>`;
+    if (i.type === "Image") return `<li><span class="state severe">Photo</span><span>Take ${link}${i.reason ? `. ${esc(i.reason)}` : ""}</span></li>`;
+    if (i.status === "missing") return `<li><span class="state mild">Ask</span><span>${link}</span></li>`;
+    return `<li><span class="state mild">Check</span><span>${link}${i.status === "conflict" ? ": the sources disagree" : ": Jagro is not sure. Check it yourself"}</span></li>`;
+  });
+
+  return `<div class="band"><div class="loop">${ring(done, answers.length)}<div><p class="muted" style="margin:0 0 .25rem;font-weight:700">Before you leave the site</p><h2>Not yet. ${todo.length} ${todo.length === 1 ? "thing is" : "things are"} still open.</h2></div></div>
 <p>${done} of ${answers.length} answers are filled. Get these while you are still in the house. Each one links to its answer below.</p><ul class="todo panel">${todo.join("")}</ul></div>`;
 }
 

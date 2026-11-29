@@ -9,7 +9,7 @@ import { loadConfig } from "../packages/pipeline/src/fill.ts";
 import { reconcile } from "../packages/pipeline/src/reconcile.ts";
 import type { Checklist, Filled, Visit } from "../packages/pipeline/src/types.ts";
 import { beforeYouLeaveSpeech } from "../packages/providers/src/gradium.ts";
-import { summarize, type VisitRecord } from "../packages/web/src/dashboard.ts";
+import { beforeYouLeave, itemSeriousnessRank, summarize, type VisitRecord } from "../packages/web/src/dashboard.ts";
 import { handle } from "../packages/web/src/server.ts";
 
 const ROOT = join(import.meta.dirname, "..");
@@ -665,6 +665,239 @@ test("ClickHouse saves on fill, queries overview when configured, and falls back
   } finally {
     webServer.close();
     mockCh.close();
+    rmSync(visitDir, { recursive: true, force: true });
+  }
+});
+
+test("seriousness ordering in beforeYouLeave: safety/unusable > conflict > technical > admin and explicit heading", () => {
+  const flags = [
+    { rule: "asbestos", topic: "asbestos", level: "high", text: "Asbestos risk on corrugated roof", evidence: [] },
+  ];
+
+  const safetyItem = {
+    title: "Photos of roof",
+    type: "Image",
+    status: "needs human" as const,
+    reason: "Photo blurred and unusable",
+    evidence: [],
+    confidence: 0,
+  };
+  const conflictItem = {
+    title: "Roof pitch",
+    type: "Freetext",
+    status: "conflict" as const,
+    reason: "Sources disagree (photo: 45; transcript: 28)",
+    evidence: [],
+    confidence: 0.5,
+  };
+  const techItem = {
+    title: "Photos of the solar thermal system",
+    type: "Image",
+    status: "missing" as const,
+    evidence: [],
+    confidence: 0,
+  };
+  const adminItem = {
+    title: "Competing offer received?",
+    type: "Radio",
+    status: "missing" as const,
+    evidence: [],
+    confidence: 0,
+  };
+
+  assert.equal(itemSeriousnessRank(safetyItem, flags), 1);
+  assert.equal(itemSeriousnessRank(conflictItem, flags), 2);
+  assert.equal(itemSeriousnessRank(techItem, flags), 3);
+  assert.equal(itemSeriousnessRank(adminItem, flags), 4);
+
+  const filled: Filled = {
+    visit: "test-order",
+    checklist: "Test Order",
+    items: {
+      admin: adminItem,
+      tech: techItem,
+      conflict: conflictItem,
+      safety: safetyItem,
+    },
+    order: ["admin", "tech", "conflict", "safety"],
+    flags,
+    overrides: {},
+    date: "2026-11-28",
+    stages: {},
+    usage: { model_calls: 0, search_calls: 0, cache_hits: 0 },
+  };
+
+  const html = beforeYouLeave(filled);
+  assert.match(html, /Before you leave the site/);
+  assert.match(html, /Not yet\. 4 things are still open\./);
+
+  const safetyIdx = html.indexOf("Photos of roof");
+  const conflictIdx = html.indexOf("Roof pitch");
+  const techIdx = html.indexOf("Photos of the solar thermal system");
+  const adminIdx = html.indexOf("Competing offer received?");
+
+  assert.ok(safetyIdx !== -1 && conflictIdx !== -1 && techIdx !== -1 && adminIdx !== -1);
+  assert.ok(safetyIdx < conflictIdx, "safety before conflict");
+  assert.ok(conflictIdx < techIdx, "conflict before tech");
+  assert.ok(techIdx < adminIdx, "tech before admin");
+});
+
+test("Nothing left open. Ready to plan. state rendered when 0 open non-signature answers and 0 unseen high flags", () => {
+  const filled: Filled = {
+    visit: "test-ready",
+    checklist: "Test Ready",
+    items: {
+      item1: {
+        title: "Roof pitch",
+        type: "Freetext",
+        status: "filled",
+        value: "45",
+        evidence: [],
+        confidence: 1,
+      },
+      sig: {
+        title: "Consultant's signature",
+        type: "Signature",
+        status: "needs human",
+        reason: "A person signs.",
+        evidence: [],
+        confidence: 0,
+      },
+    },
+    order: ["item1", "sig"],
+    flags: [],
+    overrides: {},
+    date: "2026-11-28",
+    stages: {},
+    usage: { model_calls: 0, search_calls: 0, cache_hits: 0 },
+  };
+
+  const html = beforeYouLeave(filled);
+  assert.match(html, /Nothing left open\. Ready to plan\./);
+  assert.equal(html.includes("Not yet."), false);
+});
+
+test("hosted demo mode: interactive conflict fix with 0 model calls, Decided by a person badge, and 0-call reset", async () => {
+  const visitId = `test-demo-${Date.now()}`;
+  const dataDir = join(ROOT, "data", "visits");
+  mkdirSync(dataDir, { recursive: true });
+  const visitDir = join(dataDir, visitId);
+  mkdirSync(visitDir, { recursive: true });
+
+  const checklist: Checklist = {
+    blocks: [
+      {
+        name: "Roof",
+        segments: [
+          {
+            name: "Pitch",
+            items: [
+              {
+                id: "roof_pitch",
+                type: "Freetext",
+                title: "Roof pitch",
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+  writeFileSync(join(visitDir, "checklist.json"), JSON.stringify(checklist, null, 2));
+
+  const baselineFilled: Filled = {
+    visit: visitId,
+    checklist: "Test Baseline",
+    items: {
+      roof_pitch: {
+        title: "Roof pitch",
+        type: "Freetext",
+        status: "conflict",
+        value: "45 degrees",
+        reason: "Sources disagree",
+        evidence: [{ type: "transcript", timeSeconds: 10, quote: "28 degrees" }],
+        confidence: 0.5,
+      },
+    },
+    order: ["roof_pitch"],
+    flags: [],
+    overrides: {},
+    date: "2026-11-28",
+    stages: {},
+    usage: { model_calls: 0, search_calls: 0, cache_hits: 0 },
+  };
+
+  writeFileSync(join(visitDir, "filled.baseline.json"), JSON.stringify(baselineFilled, null, 2));
+  writeFileSync(join(visitDir, "filled.json"), JSON.stringify(baselineFilled, null, 2));
+
+  const { server, baseUrl } = await startWebServer();
+  try {
+    await withEnv(
+      {
+        JAGRO_HOSTED_DEMO: "1",
+        JAGRO_DEMO: "1",
+        JAGRO_OFFLINE: "1",
+      },
+      async () => {
+        // 1. Resolve conflict in hosted demo mode
+        const correctRes = await fetch(`${baseUrl}/visits/${visitId}/correct`, {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: "item=roof_pitch&kind=Freetext&value=45",
+          redirect: "manual",
+        });
+        assert.equal(correctRes.status, 303);
+
+        const updated = JSON.parse(readFileSync(join(visitDir, "filled.json"), "utf8")) as Filled;
+        assert.equal(updated.items.roof_pitch.status, "filled");
+        assert.equal(updated.usage.model_calls, 0, "0 model calls for conflict resolution");
+        assert.ok(updated.items.roof_pitch.evidence.some((e) => e.type === "human"));
+
+        // 2. View visit page and confirm "Decided by a person" badge is displayed
+        const visitRes = await fetch(`${baseUrl}/visits/${visitId}`);
+        assert.equal(visitRes.status, 200);
+        const visitHtml = await visitRes.text();
+        assert.match(visitHtml, /Decided by a person/);
+        assert.match(visitHtml, /Reset demo visit/);
+
+        // 3. Reset demo visit in 0 model calls
+        const resetRes = await fetch(`${baseUrl}/visits/${visitId}/reset`, {
+          method: "POST",
+          redirect: "manual",
+        });
+        assert.equal(resetRes.status, 303);
+
+        const restored = JSON.parse(readFileSync(join(visitDir, "filled.json"), "utf8")) as Filled;
+        assert.equal(restored.items.roof_pitch.status, "conflict");
+        assert.equal(restored.usage.model_calls, 0, "0 model calls for reset");
+      },
+    );
+
+    // 4. In pure read-only demo mode (without JAGRO_HOSTED_DEMO), mutations return 403
+    await withEnv(
+      {
+        JAGRO_HOSTED_DEMO: "",
+        JAGRO_DEMO: "1",
+        JAGRO_OFFLINE: "1",
+      },
+      async () => {
+        const forbiddenRes = await fetch(`${baseUrl}/visits/${visitId}/correct`, {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: "item=roof_pitch&kind=Freetext&value=45",
+          redirect: "manual",
+        });
+        assert.equal(forbiddenRes.status, 403);
+
+        const forbiddenReset = await fetch(`${baseUrl}/visits/${visitId}/reset`, {
+          method: "POST",
+          redirect: "manual",
+        });
+        assert.equal(forbiddenReset.status, 403);
+      },
+    );
+  } finally {
+    server.close();
     rmSync(visitDir, { recursive: true, force: true });
   }
 });
