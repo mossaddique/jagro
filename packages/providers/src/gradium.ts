@@ -5,13 +5,16 @@
  */
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { Filled, FilledItem } from "../../pipeline/src/types.ts";
 import { config, countCacheHit, countModelCall, getUsage, loadEnv } from "./index.ts";
 
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+
 export type GradiumStatus =
-  | { ok: true; baseUrl: string; voiceId: string }
-  | { ok: false; reason: string };
+  | { ok: true; enabled: true; baseUrl: string; voiceId: string }
+  | { ok: false; enabled: false; reason: string };
 
 /**
  * Checks whether Gradium is configured in the environment.
@@ -22,12 +25,13 @@ export function gradiumStatus(): GradiumStatus {
   if (!key || !key.trim()) {
     return {
       ok: false,
+      enabled: false,
       reason: "No GRADIUM_API_KEY in .env, so text-to-speech is offline.",
     };
   }
   const baseUrl = (process.env.GRADIUM_BASE_URL || "https://eu.api.gradium.ai").replace(/\/+$/, "");
   const voiceId = process.env.GRADIUM_VOICE_ID || "YTpq7expH9539ERJ";
-  return { ok: true, baseUrl, voiceId };
+  return { ok: true, enabled: true, baseUrl, voiceId };
 }
 
 // A signature is always a person's job and an empty notes field is not a gap, so neither counts as open.
@@ -43,20 +47,99 @@ function cleanSentence(s: string): string {
   return `${trimmed}.`;
 }
 
+function getItemSeriousnessRank(
+  id: string,
+  item: FilledItem,
+  highFlags: { topic?: string; rule?: string; text: string }[],
+): number {
+  const lowerId = id.toLowerCase();
+  const lowerTitle = (item.title ?? "").toLowerCase();
+  const lowerReason = (item.reason ?? "").toLowerCase();
+
+  // Tier 1: High flags / safety & unusable blurry photos first
+  const matchesHighFlag = highFlags.some(
+    (f) =>
+      (f.topic && lowerId.includes(f.topic.toLowerCase())) ||
+      (f.rule && lowerId.includes(f.rule.toLowerCase())) ||
+      (f.topic && lowerTitle.includes(f.topic.toLowerCase())) ||
+      (f.text && lowerTitle.includes(f.text.toLowerCase())),
+  );
+  const isSafety = /safety|hazard|asbestos|meter[-_ ]?cabinet|main[-_ ]?fuse|electrical|fuse|fire|gas/.test(
+    `${lowerId} ${lowerTitle}`,
+  );
+  const isBlurryPhoto =
+    item.type === "Image" &&
+    /blur|unusable|not usable|unreadable|quality|clear photo|clear/.test(lowerReason);
+
+  if (matchesHighFlag || isSafety || isBlurryPhoto) {
+    return 1;
+  }
+
+  // Tier 2: Source conflicts
+  if (item.status === "conflict") {
+    return 2;
+  }
+
+  // Tier 4: Admin questions (competing offers, listed heritage status, ownership, timing, etc.)
+  const isAdmin = /interest|ownership|owner|tenant|listed|heritage|denkmal|timing|offer|competing|decision|budget|price|notes|contact|authority|customer/.test(
+    `${lowerId} ${lowerTitle}`,
+  );
+  if (isAdmin) {
+    return 4;
+  }
+
+  // Tier 3: Missing photos & technical items
+  return 3;
+}
+
 /**
  * Builds a concise, plain-spoken summary of the open items before leaving the site.
  * Plain facts first, no wit or jokes on risk flags, ending with
- * "Nothing left open. You can leave." when open count is 0.
+ * "Nothing is left open. This visit is ready to plan." when open count is 0 and no high flags remain.
  */
 export function beforeYouLeaveSpeech(filled: Filled): string {
-  const highFlags = (filled.flags ?? []).filter((f) => f.level === "high");
-  const flagLines = highFlags.map((f) => `Risk flag: ${cleanSentence(f.text)}`);
+  const highFlags = (filled.flags ?? []).filter(
+    (f, idx) =>
+      f.level === "high" &&
+      !(
+        filled.seenFlags?.includes(f.rule) ||
+        filled.seenFlags?.includes(idx) ||
+        filled.seenFlags?.includes(String(idx))
+      ),
+  );
+
+  const openItems: { id: string; item: FilledItem; originalIndex: number }[] = [];
+  const order = filled.order ?? Object.keys(filled.items ?? {});
+  for (let idx = 0; idx < order.length; idx++) {
+    const id = order[idx];
+    const item = filled.items?.[id];
+    if (item && isOpen(item)) {
+      openItems.push({ id, item, originalIndex: idx });
+    }
+  }
+
+  if (openItems.length === 0 && highFlags.length === 0) {
+    return "Nothing is left open. This visit is ready to plan.";
+  }
+
+  // Sort open items by seriousness (stable sort using original index for ties)
+  openItems.sort((a, b) => {
+    const rankA = getItemSeriousnessRank(a.id, a.item, highFlags);
+    const rankB = getItemSeriousnessRank(b.id, b.item, highFlags);
+    if (rankA !== rankB) return rankA - rankB;
+    return a.originalIndex - b.originalIndex;
+  });
+
+  const totalOpen = openItems.length + highFlags.length;
+  const countSentence =
+    totalOpen === 1
+      ? "1 thing is still open before you leave."
+      : `${totalOpen} things are still open before you leave.`;
+
+  const flagLines = highFlags.map((f) => `High flag: ${cleanSentence(f.text)}`);
 
   const openLines: string[] = [];
-  for (const id of filled.order ?? []) {
-    const item = filled.items?.[id];
-    if (!item || !isOpen(item)) continue;
-
+  for (const { item } of openItems) {
     if (item.type === "Image") {
       const reason = item.reason ? ` ${cleanSentence(item.reason)}` : "";
       openLines.push(`Photo: take ${item.title}.${reason}`);
@@ -69,21 +152,63 @@ export function beforeYouLeaveSpeech(filled: Filled): string {
     }
   }
 
-  const parts: string[] = [];
+  const parts: string[] = [countSentence];
   if (flagLines.length > 0) {
     parts.push(...flagLines);
   }
-
-  if (openLines.length === 0) {
-    parts.push("Nothing left open. You can leave.");
-    return parts.join(" ");
+  if (openLines.length > 0) {
+    parts.push(...openLines);
   }
 
-  const countWord = openLines.length === 1 ? "1 thing" : `${openLines.length} things`;
-  parts.push(`${countWord} to capture before leaving:`);
-  parts.push(...openLines);
+  let topLabel = "";
+  if (openItems.length > 0) {
+    topLabel = openItems[0].item.title.replace(/[.?]+$/, "").trim();
+  } else if (highFlags.length > 0) {
+    topLabel = (highFlags[0].topic || highFlags[0].rule || highFlags[0].text)
+      .replace(/[.?]+$/, "")
+      .trim();
+  }
+
+  if (topLabel) {
+    parts.push(`Start with this: ${topLabel}.`);
+  }
 
   return parts.join(" ");
+}
+
+/**
+ * Looks for cached speech audio on disk by SHA-256 hash of (text, voiceId, model).
+ * Returns the Buffer if cached, or null if not found.
+ * Makes 0 HTTP requests and works even when GRADIUM_API_KEY is unset.
+ */
+export function findCachedSpeech(
+  text: string,
+  voiceId?: string,
+  cacheDir?: string,
+): Buffer | null {
+  const vid = voiceId || process.env.GRADIUM_VOICE_ID || "YTpq7expH9539ERJ";
+  const model = process.env.GRADIUM_MODEL || "default";
+
+  const hash = createHash("sha256")
+    .update(text)
+    .update(vid)
+    .update(model)
+    .digest("hex");
+
+  const candidates: string[] = [];
+  if (cacheDir) {
+    candidates.push(join(cacheDir, `${hash}.wav`));
+  }
+  candidates.push(join(ROOT, ".cache", "gradium", `${hash}.wav`));
+  candidates.push(join(process.cwd(), ".cache", "gradium", `${hash}.wav`));
+
+  for (const file of candidates) {
+    if (existsSync(file)) {
+      countCacheHit();
+      return readFileSync(file);
+    }
+  }
+  return null;
 }
 
 /**
@@ -108,6 +233,11 @@ export async function synthesizeSpeech(
     countCacheHit();
     const audio = readFileSync(file);
     return { audio, contentType: "audio/wav", cached: true };
+  }
+
+  const cachedBuffer = findCachedSpeech(text, voiceId, cacheDir);
+  if (cachedBuffer) {
+    return { audio: cachedBuffer, contentType: "audio/wav", cached: true };
   }
 
   const status = gradiumStatus();
