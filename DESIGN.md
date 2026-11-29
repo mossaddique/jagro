@@ -34,5 +34,5 @@ Every screen in Jagro must cleanly handle these six core states:
 
 - Direct, calm, and exact. Second-person framing (you, your visit), facts first, zero fluff.
 - Strict typography rules: No em dashes, en dashes, Unicode arrows, or emoji anywhere in customer-facing text.
-- No hype or marketing clichés: Words such as seamless, cutting-edge, revolutionizing, game-changing, or elevate are forbidden.
+- No hype: Never use stock marketing hype words; see scripts/check_copy.sh for the exact blocklist.
 - Verified by check_copy.sh: The script bash scripts/check_copy.sh enforces these rules automatically in CI and pre-commit checks.
