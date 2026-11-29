@@ -1,55 +1,94 @@
-# Runbook
+# Operational Runbook
 
-Needs Node 22.18 or later (it runs the TypeScript files directly; there is no build step)
-and Python 3 for the acceptance script and the eval visits. No packages to install.
+Comprehensive guide for local execution, offline simulation, testing, provider configuration, iOS client builds, and cloud deployment.
 
-| To do this | Run |
-|---|---|
-| Start the workspace | `make serve`, then open http://127.0.0.1:4173 (overview), `/visits`, `/design` |
-| See it with data and no key | on the overview or the visits page, press "Load the seven made-up visits" |
-| Start it with no outside call allowed | `node packages/web/src/server.ts --offline` |
-| Everything that must pass before a commit | `make check` |
-| Unit tests | `make test` |
-| Acceptance checks on the fixture visit | `make accept` |
-| Score the hand-written visits | `make eval` |
-| Fill a visit from the command line | `node packages/cli/src/index.ts fill --visit <dir> --out <file>` (add `--offline` to use saved results only, `--map` to map a new template with one model call) |
-| Apply a correction | `node packages/cli/src/index.ts correct --in <file> --item <id> --value '"Other"' --out <file>` |
-| Build the report page | `node packages/cli/src/index.ts report --in <file> --out <file.html>` |
-| Start in a container (not yet tested) | `docker compose up` |
+## 1. Prerequisites
 
-## A visit folder
+- Node.js 22.18 or later (Node 24 recommended). Runs native TypeScript without transpilation.
+- Python 3.10 or later (for scripts/accept.py and eval tooling).
+- Zero npm install required. No third-party packages to download.
 
-`checklist.json`, `transcript.json`, `photos/<name>.jpg`, and the saved stage outputs:
-`photos/<name>.observations.json` (Perceive), `facts.json` (Listen),
-`checklist.mapping.json` (Map), `filled.json` (the result, with corrections) and `.cache/`
-(raw model replies by content hash). Delete a saved output to have that stage run again.
-The workspace keeps its visits in `data/visits/`, which is not in git.
+## 2. Local Startup
 
-## Modes
+### Standard Startup
+```bash
+make serve
+```
+The workspace starts at `http://127.0.0.1:4173`. Open `/visits` for visit overviews or `/design` for design tokens.
 
-| Mode | Set | Model stages call |
-|---|---|---|
-| cloud (default) | `GEMINI_API_KEY` in `.env` | Gemini through its OpenAI-compatible endpoint |
-| local | `JAGRO_MODE=local` | a llama.cpp server at `http://127.0.0.1:8080/v1`; see `docs/LOCAL_MODE.md` |
-| offline | `--offline` | nothing; saved results only |
+### Zero-Key Mock and Demo Startup
+Run completely offline with zero API keys and no outside network calls:
+```bash
+node packages/web/src/server.ts --offline
+```
+Or with seeded demo visits:
+```bash
+JAGRO_MODE=mock make serve
+```
+Click "Load the seven made-up visits" on the overview page to populate baseline demonstration data.
 
-Model names, endpoints and daily caps are in `config/models.json`. Environment variables
-in `.env.example` override them.
+## 3. Running Validation Checks and Tests
 
-## What costs a call
+Execute the complete quality gate before committing any change:
+```bash
+make check
+```
+This target executes four sequential checks:
+1. `bash scripts/check_copy.sh`: Enforces brand copy rules (no forbidden dashes, arrows, emoji, or hype words).
+2. `python3 scripts/check_design.py design/tokens.css`: Verifies WCAG contrast ratios and color vision deficiency distances.
+3. `node --test tests/*.test.ts`: Runs the full suite of unit and integration tests.
+4. `python3 scripts/accept.py`: Runs end-to-end acceptance checks across CLI pipelines and fixtures.
 
-A new visit with N photos: N + 2 model calls in cloud mode, once. Opening, correcting or
-viewing: none. One new photo: 2 (the photo, then the check). Each result page states the
-calls of its last run. In local mode Listen makes one small call per relevant line.
+Additional test commands:
+```bash
+make test    # Run unit tests only
+make accept  # Run acceptance tests only
+make eval    # Run automated evaluation across eval visit cohorts
+```
 
-## Settings
+## 4. Adding a New Model Provider
 
-`config/mapping.json` (which fact answers which item), `config/rules.json` (risk rules),
-`config/models.json` (endpoints, model names, caps), `prompts/` (instructions and response
-schemas for the model stages).
+To integrate an additional AI provider into Jagro:
+1. Open `packages/providers/src/index.ts`.
+2. Implement the standard model dispatch signature:
+   ```typescript
+   export async function callProvider(prompt: string, opts: ProviderOptions): Promise<ProviderResponse>
+   ```
+3. Support SHA-256 caching by reading and writing cached responses under `<visitDir>/.cache/`.
+4. Add the provider name and model identifiers to `config/models.json`.
+5. Expose necessary credentials in `.env.example` using the prefix `JAGRO_SECOND_*` or `JAGRO_PROVIDER_*`.
+6. Add unit tests under `tests/` verifying that offline mode operates correctly when the provider key is unset.
 
-## Safety notes
+## 5. Building the Native iOS App
 
-The workspace has no sign-in and listens on this machine only. Do not expose it on a
-network without putting your own access control in front. Uploaded files stay in
-`data/visits/` and are sent to the configured model endpoint when a visit is filled.
+The native companion app is located in `ios/`:
+1. Open `ios/Jagro.xcodeproj` in Xcode 16 or later.
+2. Select an iPhone Simulator target (such as iPhone 16 Pro).
+3. Ensure the local workspace server is running (`make serve`).
+4. Update `Info.plist` or app configuration if connecting to a custom local IP address instead of `127.0.0.1`.
+5. Build and run (Cmd + R). Verify offline capture, local photo caching, and sync upload.
+
+## 6. Deploying to Beam and Vercel
+
+Jagro uses a split architecture: Beam for compute and storage, Vercel for the edge proxy.
+
+### Beam Backend Container
+1. Build the production container using the root Dockerfile:
+   ```bash
+   docker build -t jagro-backend .
+   ```
+2. Deploy to Beam with persistent volume mounting for the `data/` directory.
+3. Note the assigned deployment URL (e.g. `https://jagro-api.beam.cloud`).
+
+### Upstream Sync and Vercel Deployment
+1. Sync the upstream Beam URL to update `config/upstream.json` and `vercel.json`:
+   ```bash
+   node scripts/sync_upstream.mjs https://jagro-api.beam.cloud
+   ```
+2. Deploy the edge proxy to Vercel:
+   ```bash
+   vercel --prod
+   ```
+3. Set environment variables on Vercel:
+   - `JAGRO_ALLOWED_ORIGINS=https://jagro.vercel.app`
+   - `SESSION_SECRET=<random-32-byte-hex>`
