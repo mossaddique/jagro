@@ -15,3 +15,5 @@ evals/visits/*/photos/*.jpg
 evals/visits/*/photos/*.png
 evals/visits/*/photos/*.webp
 evals/visits/*/.cache/
+
+.DS_Store
