@@ -85,6 +85,24 @@ jobs:
                 }
               }
 
+              const okPost = await fetch(`${BASE}/examples`, {
+                method: "POST",
+                headers: { Origin: "https://jagro.vercel.app" },
+                redirect: "manual",
+                signal: AbortSignal.timeout(15_000),
+              });
+              assert.equal(okPost.status, 303, `POST /examples with Origin https://jagro.vercel.app returned HTTP ${okPost.status}`);
+
+              const badPost = await fetch(`${BASE}/examples`, {
+                method: "POST",
+                headers: { Origin: "https://evil.example" },
+                redirect: "manual",
+                signal: AbortSignal.timeout(15_000),
+              });
+              const badBody = await badPost.text();
+              assert.equal(badPost.status, 403, `POST /examples with foreign Origin returned HTTP ${badPost.status}`);
+              assert.ok(badBody.includes("That request came from another site and was refused."), "Expected cross-site refusal message");
+
               health = json;
               console.log(`HEALTH=${JSON.stringify(health)}`);
               break;
@@ -118,6 +136,7 @@ jobs:
 
           const createRes = await fetch(`${BASE}/visits?name=${encodeURIComponent(visitId)}&template=standard-v01`, {
             method: "POST",
+            headers: { Origin: BASE },
           });
           assert.equal(createRes.status, 201, `create failed: ${createRes.status}`);
 
@@ -127,6 +146,7 @@ jobs:
               const name = `site_photo_${idx + 1}.jpg`;
               const putPhoto = await fetch(`${BASE}/visits/${visitId}/photos/${name}`, {
                 method: "PUT",
+                headers: { Origin: BASE },
                 body: bytes,
               });
               assert.equal(putPhoto.status, 201, `photo ${idx + 1} upload failed: ${putPhoto.status}`);
@@ -145,13 +165,14 @@ jobs:
             };
             const putTr = await fetch(`${BASE}/visits/${visitId}/transcript`, {
               method: "PUT",
-              headers: { "content-type": "application/json" },
+              headers: { Origin: BASE, "content-type": "application/json" },
               body: JSON.stringify(transcript),
             });
             assert.equal(putTr.status, 201, `transcript upload failed: ${putTr.status}`);
 
             const fillRes = await fetch(`${BASE}/visits/${visitId}/fill`, {
               method: "POST",
+              headers: { Origin: BASE },
               redirect: "manual",
             });
             assert.equal(fillRes.status, 303, `fill status ${fillRes.status}`);
@@ -196,7 +217,7 @@ jobs:
               console.log(`ITEM ${k} | ${it.status} | value=${JSON.stringify(it.value)} | ev=${JSON.stringify(it.evidence)}`);
             }
           } finally {
-            const delRes = await fetch(`${BASE}/visits/${visitId}`, { method: "DELETE" });
+            const delRes = await fetch(`${BASE}/visits/${visitId}`, { method: "DELETE", headers: { Origin: BASE } });
             console.log(`CLEANUP DELETE /visits/${visitId} -> HTTP ${delRes.status}`);
           }
 

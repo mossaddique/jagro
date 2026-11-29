@@ -1250,3 +1250,80 @@ test("DELETE /visits/:id deletes transient visits and refuses reonic-01", async 
     rmSync(visitDir, { recursive: true, force: true });
   }
 });
+
+test("Origin allowlist accepts https://jagro.vercel.app via JAGRO_ALLOWED_ORIGINS and refuses unlisted or null origins", async () => {
+  const { server: beamSrv, baseUrl: beamUrl } = await startWebServer();
+  const { server: vercelSrv, baseUrl: vercelUrl } = await startWebServer();
+  let seenProxiedOrigin = "";
+  const mockBeam = createServer((req, res) => {
+    if (req.url === "/healthz") {
+      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ ok: true }));
+      return;
+    }
+    seenProxiedOrigin = String(req.headers.origin ?? "");
+    res.writeHead(201, { "content-type": "application/json" }).end(JSON.stringify({ origin: seenProxiedOrigin }));
+  });
+  await new Promise<void>((resolve) => mockBeam.listen(0, "127.0.0.1", resolve));
+  const mockBeamUrl = `http://127.0.0.1:${(mockBeam.address() as { port: number }).port}`;
+  const idDirect = `origin-direct-${Date.now()}`;
+  const idProxy = `origin-proxy-${Date.now()}`;
+  try {
+    await withEnv({ JAGRO_DEMO: "", JAGRO_BROWSER_STATE: "", JAGRO_OFFLINE: "1", VERCEL: "", JAGRO_UPSTREAM_URL: "", JAGRO_ALLOWED_ORIGINS: "" }, async () => {
+      const blocked = await fetch(`${beamUrl}/visits?name=${idDirect}&template=standard-v01`, {
+        method: "POST",
+        headers: { origin: "https://jagro.vercel.app" },
+      });
+      assert.equal(blocked.status, 403);
+      assert.deepEqual(await blocked.json(), { error: "That request came from another site and was refused." });
+    });
+
+    await withEnv({ JAGRO_DEMO: "", JAGRO_BROWSER_STATE: "", JAGRO_OFFLINE: "1", VERCEL: "", JAGRO_UPSTREAM_URL: "", JAGRO_ALLOWED_ORIGINS: "https://jagro.vercel.app" }, async () => {
+      const allowedDirect = await fetch(`${beamUrl}/visits?name=${idDirect}&template=standard-v01`, {
+        method: "POST",
+        headers: { origin: "https://jagro.vercel.app" },
+      });
+      assert.equal(allowedDirect.status, 201);
+
+      const spoofed = await fetch(`${beamUrl}/visits?name=${idDirect}&template=standard-v01`, {
+        method: "POST",
+        headers: { origin: "https://evil.example", "x-forwarded-host": "evil.example" },
+      });
+      assert.equal(spoofed.status, 403);
+
+      const nullOrigin = await fetch(`${beamUrl}/visits?name=${idDirect}&template=standard-v01`, {
+        method: "POST",
+        headers: { origin: "null" },
+      });
+      assert.equal(nullOrigin.status, 403);
+
+      const delDirect = await fetch(`${beamUrl}/visits/${idDirect}`, {
+        method: "DELETE",
+        headers: { origin: "https://jagro.vercel.app" },
+      });
+      assert.equal(delDirect.status, 200);
+    });
+
+    resetUpstreamHealthCache();
+    await withEnv({ JAGRO_DEMO: "", JAGRO_BROWSER_STATE: "", JAGRO_OFFLINE: "1", VERCEL: "1", JAGRO_UPSTREAM_URL: mockBeamUrl, JAGRO_ALLOWED_ORIGINS: "https://jagro.vercel.app" }, async () => {
+      const badProxy = await fetch(`${vercelUrl}/visits?name=${idProxy}&template=standard-v01`, {
+        method: "POST",
+        headers: { origin: "https://evil.example", "x-forwarded-host": "jagro.vercel.app" },
+      });
+      assert.equal(badProxy.status, 403);
+      assert.deepEqual(await badProxy.json(), { error: "That request came from another site and was refused." });
+
+      const okProxy = await fetch(`${vercelUrl}/visits?name=${idProxy}&template=standard-v01`, {
+        method: "POST",
+        headers: { origin: "https://jagro.vercel.app", "x-forwarded-host": "jagro.vercel.app" },
+      });
+      assert.equal(okProxy.status, 201);
+      assert.equal(seenProxiedOrigin, "https://jagro.vercel.app");
+    });
+  } finally {
+    resetUpstreamHealthCache();
+    rmSync(join(ROOT, "data", "visits", idDirect), { recursive: true, force: true });
+    mockBeam.close();
+    vercelSrv.close();
+    beamSrv.close();
+  }
+});

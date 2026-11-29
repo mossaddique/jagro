@@ -122,10 +122,7 @@ export async function tryProxyToUpstream(
     headers["content-length"] = "0";
   }
   if (typeof req.headers.origin === "string" && req.headers.origin) {
-    try {
-      const parsedOrigin = new URL(req.headers.origin);
-      headers.origin = parsedOrigin.host === req.headers.host ? new URL(upstreamUrl).origin : req.headers.origin;
-    } catch {}
+    headers.origin = req.headers.origin;
   }
 
   const timeoutMs = method === "GET" || method === "HEAD" ? 12_000 : 50_000;

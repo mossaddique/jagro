@@ -811,6 +811,36 @@ function denyDemo(req: IncomingMessage, res: ServerResponse) {
   return send(res, 403, msg, "text/plain");
 }
 
+function getAllowedOrigins(): Set<string> {
+  const allowed = new Set<string>();
+  const raw = process.env.JAGRO_ALLOWED_ORIGINS ?? "";
+  for (const entry of raw.split(",")) {
+    const trimmed = entry.trim();
+    if (!trimmed) continue;
+    try {
+      allowed.add(new URL(trimmed).origin);
+    } catch {}
+  }
+  return allowed;
+}
+
+function isOriginAllowed(originHeader: string, req: IncomingMessage): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(originHeader);
+  } catch {
+    return false;
+  }
+  const directHost = req.headers.host?.trim();
+  if (directHost && parsed.host === directHost) return true;
+  if (process.env.VERCEL === "1") {
+    const fwdHost = req.headers["x-forwarded-host"];
+    const vercelHost = (Array.isArray(fwdHost) ? fwdHost[0] : fwdHost)?.split(",")[0].trim();
+    if (vercelHost && parsed.host === vercelHost) return true;
+  }
+  return getAllowedOrigins().has(parsed.origin);
+}
+
 export async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
   if (isDemo() && !demoCache) {
     await getDemoVisits();
@@ -818,12 +848,12 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
   const url = new URL(req.url ?? "/", "http://localhost");
   const path = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
   const method = req.method ?? "GET";
-  const fwdHost = req.headers["x-forwarded-host"];
-  const reqHost = (Array.isArray(fwdHost) ? fwdHost[0] : fwdHost)?.split(",")[0].trim() || req.headers.host;
   // Requests that change something must come from this page, not from another site open in the browser.
   if (method !== "GET" && method !== "HEAD") {
-    const origin = req.headers.origin;
-    if (origin && new URL(origin).host !== reqHost) return json(res, 403, { error: "That request came from another site and was refused." });
+    const origin = typeof req.headers.origin === "string" ? req.headers.origin : "";
+    if (origin && !isOriginAllowed(origin, req)) {
+      return json(res, 403, { error: "That request came from another site and was refused." });
+    }
   }
   const routeCtx: RouteContext = {
     req,
