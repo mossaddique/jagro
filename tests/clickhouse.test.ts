@@ -170,7 +170,7 @@ test("query sends correct headers and plain SQL body", async () => {
 
 test("ensureClickHouseTables sends CREATE TABLE queries for visits and evals", async () => {
   await ensureClickHouseTables();
-  assert.equal(recordedRequests.length, 2);
+  assert.equal(recordedRequests.length, 3);
 
   const visitsSql = recordedRequests[0].body;
   assert.match(visitsSql, /CREATE TABLE IF NOT EXISTS jagro_visits/);
@@ -270,4 +270,23 @@ test("offline mode when CLICKHOUSE_URL is empty makes no calls", async () => {
 
   assert.deepEqual(visits, []);
   assert.equal(recordedRequests.length, 0);
+});
+
+test("ensureClickHouseTables sends CREATE TABLE query for jagro_item_events", async () => {
+  await ensureClickHouseTables();
+  assert.equal(recordedRequests.length, 3);
+  const eventsSql = recordedRequests[2].body;
+  assert.match(eventsSql, /CREATE TABLE IF NOT EXISTS jagro_item_events/);
+  assert.match(eventsSql, /event_type String/);
+});
+
+test("queryClickHouse retries on timeout or 502", async () => {
+  nextResponse = { status: 502, body: "Bad Gateway" };
+  const p = queryClickHouse("SELECT 1");
+  // wait for it to hit
+  await new Promise(r => setTimeout(r, 50));
+  // it should retry, clear the response so it gets 200
+  nextResponse = null;
+  const res = await p;
+  assert.equal(res, "ok\n");
 });

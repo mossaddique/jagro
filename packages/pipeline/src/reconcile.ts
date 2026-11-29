@@ -4,6 +4,7 @@
  * source as evidence. It never fills an item without evidence and never writes a value
  * that is not one of the item's options.
  */
+import { loadLearnedRules, type LearnedRule } from "./ledger.ts";
 import { partLabel, walk } from "./checklist.ts";
 import type { Evidence, Fact, FilledItem, Item, Part, Photo, Visit } from "./types.ts";
 
@@ -74,13 +75,22 @@ function resolve(item: Item, choice: Choice, value: unknown): { part?: Part; raw
   return { part: fb && findPart(item, fb.part), raw };
 }
 
-type Candidate = { part?: Part; raw: string; fact: Fact };
+type Candidate = { part?: Part; raw: string; fact: Fact; learnedEvidence?: Evidence };
 
-function candidatesFor(item: Item, choice: Choice, facts: Fact[]): Candidate[] {
+function candidatesFor(item: Item, choice: Choice, facts: Fact[], learnedRules: LearnedRule[] = []): Candidate[] {
   const out: Candidate[] = [];
   for (const fact of facts.filter((f) => f.key === choice.fact)) {
     const values = Array.isArray(fact.value) ? fact.value : [fact.value];
-    for (const v of values) out.push({ ...resolve(item, choice, v), fact });
+    for (const v of values) {
+      const resolved = resolve(item, choice, v);
+      const learned = learnedRules.find(r => r.itemId === item.id && String(v).toLowerCase().includes(r.phrase.toLowerCase()));
+      if (learned && item.parts) {
+        resolved.part = item.parts.find(p => p.id === learned.option) ?? resolved.part;
+        out.push({ ...resolved, fact, learnedEvidence: { type: "human", ref: learned.evidenceQuote } as Evidence });
+      } else {
+        out.push({ ...resolved, fact });
+      }
+    }
   }
   return out;
 }
@@ -98,8 +108,8 @@ function base(item: Item): Pick<FilledItem, "title" | "type"> {
 }
 
 /** One option out of several. Only distinct sources with different normalised values make a conflict. */
-function answerRadio(item: Item, choice: Choice, facts: Fact[], threshold: number): FilledItem {
-  const rawCands = candidatesFor(item, choice, facts);
+function answerRadio(item: Item, choice: Choice, facts: Fact[], threshold: number, learnedRules: LearnedRule[] = []): FilledItem {
+  const rawCands = candidatesFor(item, choice, facts, learnedRules);
   if (rawCands.length === 0) return { ...base(item), value: null, status: "missing", evidence: [], mapping: choice.id };
   const bySource = new Map<string, Candidate>();
   for (const c of rawCands) {
@@ -110,7 +120,7 @@ function answerRadio(item: Item, choice: Choice, facts: Fact[], threshold: numbe
     }
   }
   const cands = [...bySource.values()];
-  const evidence = uniqueEvidence(cands.map((c) => c.fact.evidence));
+  const evidence = uniqueEvidence(cands.flatMap((c) => c.learnedEvidence ? [c.fact.evidence, c.learnedEvidence] : [c.fact.evidence]));
   const targets = new Set(cands.map((c) => (c.part ? c.part.id : `unmapped:${lower(c.raw)}`)));
   const real = cands.filter((c) => c.part);
   const best = (list: Candidate[]) => [...list].sort((a, b) => b.fact.confidence - a.fact.confidence)[0];
@@ -135,8 +145,8 @@ function answerRadio(item: Item, choice: Choice, facts: Fact[], threshold: numbe
 }
 
 /** All options that apply. Each chosen option needs its own evidence. */
-function answerCheckbox(item: Item, choice: Choice, facts: Fact[], threshold: number): FilledItem {
-  const real = candidatesFor(item, choice, facts).filter((c) => c.part);
+function answerCheckbox(item: Item, choice: Choice, facts: Fact[], threshold: number, learnedRules: LearnedRule[] = []): FilledItem {
+  const real = candidatesFor(item, choice, facts, learnedRules).filter((c) => c.part);
   if (real.length === 0) return { ...base(item), value: [], partIds: [], status: "missing", evidence: [], mapping: choice.id };
   const byPart = new Map<string, Candidate[]>();
   for (const c of real) byPart.set(c.part!.id, [...(byPart.get(c.part!.id) ?? []), c]);
@@ -145,7 +155,7 @@ function answerCheckbox(item: Item, choice: Choice, facts: Fact[], threshold: nu
   const confidence = Math.min(...confidences);
   return {
     ...base(item), value: parts.map(partLabel), partIds: parts.map((p) => p.id), status: confidence >= threshold ? "filled" : "needs human",
-    evidence: uniqueEvidence(real.map((c) => c.fact.evidence)), confidence, reason: confidence >= threshold ? undefined : "Low confidence in a source.", mapping: choice.id,
+    evidence: uniqueEvidence(real.flatMap((c) => c.learnedEvidence ? [c.fact.evidence, c.learnedEvidence] : [c.fact.evidence])), confidence, reason: confidence >= threshold ? undefined : "Low confidence in a source.", mapping: choice.id,
   };
 }
 
@@ -339,6 +349,7 @@ export function reconcile(
   const order: string[] = [];
   const taken = new Set<string>();
   const threshold = mapping.needs_human_below;
+  const learnedRules = loadLearnedRules().filter(r => r.active);
   const noteSlots: { item: Item; rule: FreetextRule }[] = [];
   walk(visit.checklist, (item) => {
     let out: FilledItem;
@@ -355,7 +366,7 @@ export function reconcile(
       if (fRule?.fact === "note") noteSlots.push({ item, rule: fRule });
       out = answerFreetext(item, facts, mapping, threshold);
     } else if (!choice) out = { ...base(item), value: item.type === "Checkbox" ? [] : null, status: "missing", evidence: [], reason: "No source answers this item yet." };
-    else out = item.type === "Checkbox" ? answerCheckbox(item, choice, facts, threshold) : answerRadio(item, choice, facts, threshold);
+    else out = item.type === "Checkbox" ? answerCheckbox(item, choice, facts, threshold, learnedRules) : answerRadio(item, choice, facts, threshold, learnedRules);
     if (item.id in overrides) out = applyOverride(item, out, overrides[item.id]);
     items[item.id] = out;
     order.push(item.id);

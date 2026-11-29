@@ -66,25 +66,34 @@ export function escapeSql(val: string): string {
 /**
  * Sends a plain SQL query over HTTP(S) to ClickHouse.
  */
-export async function queryClickHouse(sql: string): Promise<string> {
+export async function queryClickHouse(sql: string, isRetry = false): Promise<string> {
   const status = clickhouseStatus();
   if (!status.ok) throw new Error(status.reason);
 
-  const res = await fetch(status.url, {
-    method: "POST",
-    headers: {
-      "X-ClickHouse-User": status.user,
-      "X-ClickHouse-Key": status.password,
-    },
-    body: sql,
-  });
+  try {
+    const res = await fetch(status.url, {
+      method: "POST",
+      headers: {
+        "X-ClickHouse-User": status.user,
+        "X-ClickHouse-Key": status.password,
+      },
+      body: sql,
+      signal: AbortSignal.timeout(35_000),
+    });
 
-  if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(`ClickHouse error (${res.status}): ${errText.trim()}`);
+    if (!res.ok) {
+      if (!isRetry && res.status === 502) return queryClickHouse(sql, true);
+      const errText = await res.text();
+      throw new Error(`ClickHouse error (${res.status}): ${errText.trim()}`);
+    }
+
+    return await res.text();
+  } catch (err: unknown) {
+    if (!isRetry && (err as Error).name === "TimeoutError") {
+      return queryClickHouse(sql, true);
+    }
+    throw err;
   }
-
-  return await res.text();
 }
 
 /**
@@ -127,6 +136,24 @@ export async function ensureClickHouseTables(): Promise<void> {
 
   await execClickHouse(visitsTableSql);
   await execClickHouse(evalsTableSql);
+  
+  const eventsTableSql =
+    "CREATE TABLE IF NOT EXISTS jagro_item_events (" +
+    "visit_id String, " +
+    "item_id String, " +
+    "event_type String, " +
+    "ts DateTime, " +
+    "label String, " +
+    "status String, " +
+    "was_open UInt8, " +
+    "value String, " +
+    "from_status String, " +
+    "from_value String, " +
+    "to_value String, " +
+    "phrase String" +
+    ") ENGINE = MergeTree() " +
+    "ORDER BY (visit_id, item_id, event_type, ts)";
+  await execClickHouse(eventsTableSql);
 }
 
 const isOpen = (i: FilledItem) =>
@@ -232,4 +259,44 @@ export async function loadVisitsFromClickHouse(filter?: {
     });
   }
   return rows;
+}
+
+export async function saveItemEventsToClickHouse(events: any[]): Promise<void> {
+  const status = clickhouseStatus();
+  if (!status.ok || events.length === 0) return;
+
+  const rows = events.map((e) => {
+    const tsStr = typeof e.ts === "string" ? e.ts.replace("T", " ").substring(0, 19) : "";
+    if (e.type === "first_fill") {
+      return `('${escapeSql(e.visitId)}', '${escapeSql(e.itemId)}', '${escapeSql(e.type)}', '${escapeSql(tsStr)}', '${escapeSql(e.label || "")}', '${escapeSql(e.status || "")}', ${e.wasOpen ? 1 : 0}, '${escapeSql(JSON.stringify(e.value || ""))}', '', '', '', '')`;
+    } else {
+      return `('${escapeSql(e.visitId)}', '${escapeSql(e.itemId)}', '${escapeSql(e.type)}', '${escapeSql(tsStr)}', '${escapeSql(e.label || "")}', '', 0, '', '${escapeSql(e.fromStatus || "")}', '${escapeSql(JSON.stringify(e.fromValue || ""))}', '${escapeSql(JSON.stringify(e.toValue || ""))}', '${escapeSql(e.phrase || "")}')`;
+    }
+  });
+
+  const sql = `INSERT INTO jagro_item_events (visit_id, item_id, event_type, ts, label, status, was_open, value, from_status, from_value, to_value, phrase) VALUES ${rows.join(", ")}`;
+  await execClickHouse(sql);
+}
+
+export async function loadOpenCausesFromClickHouse(): Promise<{ itemId: string; label: string; openCount: number; totalCount: number }[]> {
+  const sql = `
+    SELECT
+      item_id,
+      any(label) AS label,
+      sum(was_open) AS openCount,
+      count(distinct visit_id) AS totalCount
+    FROM jagro_item_events
+    WHERE event_type = 'first_fill'
+    GROUP BY item_id
+    HAVING openCount > 0
+    ORDER BY openCount DESC
+    LIMIT 100
+    FORMAT JSONEachRow
+  `;
+  const text = await queryClickHouse(sql);
+  if (!text.trim()) return [];
+  return text.trim().split("\n").map(l => {
+    const row = JSON.parse(l);
+    return { itemId: row.item_id, label: row.label, openCount: Number(row.openCount), totalCount: Number(row.totalCount) };
+  });
 }

@@ -13,6 +13,8 @@ import { reconcile, type Mapping } from "./reconcile.ts";
 import type { Filled, Usage } from "./types.ts";
 import { applyVerifyChecks, listen, mapTemplate, perceive, readTemplateMapping, verify } from "./stages.ts";
 import { loadVisit } from "./visit.ts";
+import { logLedgerEvent } from "./ledger.ts";
+import { basename } from "node:path";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 
@@ -105,6 +107,26 @@ export async function fill(
 
   const flags = flag(rules, { facts, photos: visit.photos, items });
   stages.flag = `${flags.length} flags`;
+
+  if (!previousFilled && !process.env.JAGRO_READ_ONLY && !process.env.JAGRO_DEMO_MODE) {
+    const visitId = basename(dir);
+    for (const itemId of order) {
+      const item = items[itemId];
+      if (item.type !== "Signature") {
+        logLedgerEvent({
+          type: "first_fill",
+          visitId,
+          itemId,
+          label: item.title,
+          status: item.status,
+          wasOpen: item.status === "needs human" || item.status === "conflict" || item.status === "missing",
+          value: item.value,
+          ts: new Date().toISOString(),
+        });
+      }
+    }
+  }
+
   return {
     visit: dir,
     checklist: visit.checklist.name ?? "checklist",

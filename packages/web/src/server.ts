@@ -18,6 +18,7 @@ import type { Score } from "../../pipeline/src/score.ts";
 import { readTemplateMapping } from "../../pipeline/src/stages.ts";
 import type { Checklist, Evidence, Filled, FilledItem, Flag, Item } from "../../pipeline/src/types.ts";
 import { loadVisit } from "../../pipeline/src/visit.ts";
+import { logLedgerEvent, learnMapping } from "../../pipeline/src/ledger.ts";
 import {
   beforeYouLeaveSpeech,
   checkVerify,
@@ -365,7 +366,8 @@ function fixForm(id: string, itemId: string, item: FilledItem, source: Item | un
   let control = `<input type="text" name="value" aria-label="Answer for ${esc(item.title)}" value="${esc(typeof item.value === "string" ? item.value : "")}">`;
   if (item.type === "Radio" && parts.length) control = `<select name="value" required aria-label="Answer for ${esc(item.title)}">${item.partIds?.length ? "" : `<option value="">Choose an answer</option>`}${parts.map((p) => `<option value="${esc(p.id)}"${item.partIds?.includes(p.id) ? " selected" : ""}>${esc(partLabel(p))}</option>`).join("")}</select>`;
   if (item.type === "Checkbox" && parts.length) control = parts.map((p) => `<label><input type="checkbox" name="value" value="${esc(p.id)}"${item.partIds?.includes(p.id) ? " checked" : ""}>${esc(partLabel(p))}</label>`).join("");
-  return `<form class="fix" method="post" action="/visits/${esc(id)}/correct"><input type="hidden" name="item" value="${esc(itemId)}"><input type="hidden" name="kind" value="${esc(item.type)}">${control}<button type="submit">Save answer</button></form>`;
+  const phraseInput = item.status === "needs human" || item.status === "conflict" ? `<input type="text" name="phrase" placeholder="Transcript phrase to learn" class="learn-phrase">` : "";
+  return `<form class="fix" method="post" action="/visits/${esc(id)}/correct"><input type="hidden" name="item" value="${esc(itemId)}"><input type="hidden" name="kind" value="${esc(item.type)}">${control}${phraseInput}<button type="submit">Save answer</button></form>`;
 }
 
 function visitPage(id: string, dir: string, notice = ""): string {
@@ -752,6 +754,32 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
     if (!previous || !(item in previous.items)) return redirect(res, `/visits/${id}?notice=${encodeURIComponent("That item is not in this checklist. Nothing was changed.")}`);
     const values = form.getAll("value");
     const value = form.get("kind") === "Checkbox" ? values : values[0] ?? "";
+    const phrase = form.get("phrase")?.trim();
+    const prevItem = previous.items[item];
+
+    logLedgerEvent({
+      type: "human_correction",
+      visitId: id,
+      itemId: item,
+      label: prevItem.title,
+      fromStatus: prevItem.status,
+      fromValue: prevItem.value,
+      toValue: value,
+      phrase: phrase || "",
+      ts: new Date().toISOString()
+    });
+
+    if (phrase && value && typeof value === "string") {
+      learnMapping({
+        itemId: item,
+        label: prevItem.title,
+        phrase,
+        option: value,
+        visitId: id,
+        evidenceQuote: `Learned from correction on ${id} (${new Date().toISOString()})`
+      });
+    }
+
     await runFill(dir, { ...previous.overrides, [item]: value }, true);
     return redirect(res, `/visits/${id}#${encodeURIComponent(item)}`);
   }
