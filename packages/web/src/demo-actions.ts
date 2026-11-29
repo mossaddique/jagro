@@ -7,7 +7,7 @@ import { readTemplateMapping } from "../../pipeline/src/stages.ts";
 import type { Filled } from "../../pipeline/src/types.ts";
 import { loadVisit } from "../../pipeline/src/visit.ts";
 import { logLedgerEvent, learnMapping } from "../../pipeline/src/ledger.ts";
-import { buildBrowserStateCookie, findVisitDir, isBrowserState, readBrowserStateMap } from "./browser-state.ts";
+import { buildBrowserStateCookie, findVisitDir, isBrowserState, readBrowserStateMap, resolveBaseFilled } from "./browser-state.ts";
 import type { RouteContext } from "./routes.ts";
 
 /**
@@ -78,9 +78,9 @@ export async function demoActionsHandler(ctx: RouteContext): Promise<boolean> {
     return true;
   }
 
-  // Handle correct in hosted demo mode OR normal writable mode (reject in read-only demo mode)
+  // Handle correct in hosted demo mode, stateless browser-state mode, or normal writable mode (reject in read-only demo mode)
   if (method === "POST" && path.length === 3 && path[2] === "correct") {
-    if (isDemo && !isHostedDemo) {
+    if (isDemo && !isHostedDemo && !isBrowserState()) {
       const msg = "This workspace is in read-only demo mode. Changes are disabled.";
       if (req.headers.accept?.includes("application/json")) {
         json(res, 403, { error: msg });
@@ -91,12 +91,13 @@ export async function demoActionsHandler(ctx: RouteContext): Promise<boolean> {
     }
 
     const filledPath = join(dir, "filled.json");
-    if (!existsSync(filledPath)) {
+    const previous = isBrowserState()
+      ? resolveBaseFilled(dir)
+      : (existsSync(filledPath) ? (JSON.parse(readFileSync(filledPath, "utf8")) as Filled) : null);
+    if (!previous) {
       redirect(res, `/visits/${encodeURIComponent(visitId)}?notice=${encodeURIComponent("Visit is not filled yet.")}`);
       return true;
     }
-
-    const previous = JSON.parse(readFileSync(filledPath, "utf8")) as Filled;
     const form = new URLSearchParams((await readBody(req)).toString("utf8"));
     const item = form.get("item") ?? "";
     if (!item || !(item in previous.items)) {

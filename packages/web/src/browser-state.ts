@@ -1,11 +1,11 @@
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { type IncomingMessage } from "node:http";
 import { basename, join } from "node:path";
 import { loadConfig } from "../../pipeline/src/fill.ts";
 import { flag } from "../../pipeline/src/flags.ts";
 import { reconcile } from "../../pipeline/src/reconcile.ts";
-import { readTemplateMapping } from "../../pipeline/src/stages.ts";
-import type { Filled } from "../../pipeline/src/types.ts";
+import { applyVerifyChecks, readTemplateMapping } from "../../pipeline/src/stages.ts";
+import type { Filled, FilledItem } from "../../pipeline/src/types.ts";
 import { loadVisit } from "../../pipeline/src/visit.ts";
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 48);
@@ -102,6 +102,84 @@ export function buildBrowserStateCookie(map: BrowserStateMap): string {
   return `${BROWSER_COOKIE}=${encoded}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}`;
 }
 
+const baseFilledCache = new Map<string, Filled>();
+
+/** Applies cached Stage 4 verification downgrades to newly reconciled items without mutating human decisions. */
+function applyCachedVerify(dir: string, items: Record<string, FilledItem>): number {
+  const verifiedPath = join(dir, "verified.json");
+  if (!existsSync(verifiedPath)) return 0;
+  try {
+    const saved = JSON.parse(readFileSync(verifiedPath, "utf8")) as {
+      checks?: { item: string; verdict: string; reason: string }[];
+    };
+    const filtered = (saved.checks ?? []).filter(
+      (c) => !items[c.item]?.evidence.some((e) => e.type === "human"),
+    );
+    return applyVerifyChecks(items, filtered);
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Loads filled.json if present on disk, or runs an in-memory offline reconcile+verify+flag pass
+ * without writing to disk (used in stateless Vercel / JAGRO_BROWSER_STATE mode).
+ */
+export function resolveBaseFilled(dir: string): Filled | null {
+  const fPath = join(dir, "filled.json");
+  if (existsSync(fPath)) {
+    try {
+      return JSON.parse(readFileSync(fPath, "utf8")) as Filled;
+    } catch {
+      return null;
+    }
+  }
+  const cached = baseFilledCache.get(dir);
+  if (cached) return cached;
+
+  const checklistPath = join(dir, "checklist.json");
+  if (!existsSync(checklistPath)) return null;
+
+  try {
+    const visit = loadVisit(dir);
+    const { mapping, rules } = loadConfig();
+    const template = readTemplateMapping(dir);
+    const { items, order, facts } = reconcile(visit, mapping, {}, template);
+    const downgraded = applyCachedVerify(dir, items);
+    const flags = flag(rules, { facts, photos: visit.photos, items });
+    let date = new Date().toISOString().slice(0, 10);
+    try {
+      date = statSync(checklistPath).mtime.toISOString().slice(0, 10);
+    } catch {}
+    const filled: Filled = {
+      visit: dir,
+      checklist: visit.checklist.name ?? basename(dir),
+      items,
+      order,
+      flags,
+      overrides: {},
+      date,
+      stages: {
+        perceive: `${visit.photos.length} photos from cache`,
+        listen: visit.hasFacts ? "facts from cache" : "no transcript",
+        map: template ? "template mapping from cache" : "title keywords from config/mapping.json",
+        reconcile: `${order.length} items`,
+        verify: downgraded ? `${downgraded} answers downgraded (from cache)` : "cached offline pass",
+        flag: `${flags.length} flags`,
+      },
+      usage: {
+        model_calls: 0,
+        search_calls: 0,
+        cache_hits: visit.photos.length + (visit.hasFacts ? 1 : 0),
+      },
+    };
+    baseFilledCache.set(dir, filled);
+    return filled;
+  } catch {
+    return null;
+  }
+}
+
 /** Applies a browser's cookie overrides/seenFlags to a base Filled object purely in memory. */
 export function applyBrowserState(
   dir: string,
@@ -125,6 +203,7 @@ export function applyBrowserState(
     const template = readTemplateMapping(dir);
     const mergedOverrides = { ...(baseFilled.overrides ?? {}), ...st.overrides };
     const { items, order, facts } = reconcile(visit, mapping, mergedOverrides, template, baseFilled.slotOverrides);
+    applyCachedVerify(dir, items);
     const flags = flag(rules, { facts, photos: visit.photos, items });
     next = {
       ...baseFilled,

@@ -921,16 +921,20 @@ test("healthz returns 200 ok and JAGRO_BROWSER_STATE isolates per-browser overri
         VONAGE_API_SECRET: "",
       },
       async () => {
+        // Ensure e03-photos-disagree has no filled.json on disk (mirrors Vercel git deployment)
+        assert.equal(existsSync(join(ROOT, "evals", "visits", "e03-photos-disagree", "filled.json")), false);
+
         const homeRes = await fetch(`${baseUrl}/`);
         assert.equal(homeRes.status, 200);
         const homeHtml = await homeRes.text();
         assert.match(homeHtml, /e03-photos-disagree|example/);
+        assert.doesNotMatch(homeHtml, /e03-photos-disagree<\/a><\/th><td>Not filled yet/);
 
-        // Browser A fixes roof_tile_type on e03-photos-disagree; sets cookie without touching disk
+        // Browser A fixes roof_tile_type (valid option p3: Pantile) on e03-photos-disagree; sets cookie without touching disk
         const fixRes = await fetch(`${baseUrl}/visits/e03-photos-disagree/correct`, {
           method: "POST",
           headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: "item=roof_tile_type&kind=Radio&value=clay_pantile",
+          body: "item=roof_tile_type&kind=Radio&value=p3",
           redirect: "manual",
         });
         assert.equal(fixRes.status, 303);
@@ -938,15 +942,17 @@ test("healthz returns 200 ok and JAGRO_BROWSER_STATE isolates per-browser overri
         assert.match(setCookie, /jagro_demo_overrides=/);
         const cookieVal = setCookie.split(";")[0];
 
-        // Browser A sees "Decided by a person"
+        // Browser A sees "Pantile" and "Decided by a person"
         const browserAHtml = await (await fetch(`${baseUrl}/visits/e03-photos-disagree`, {
           headers: { cookie: cookieVal },
         })).text();
+        assert.match(browserAHtml, /Pantile/);
         assert.match(browserAHtml, /Decided by a person/);
 
-        // Browser B (no cookie) still sees the original conflict cleanly
+        // Browser B (no cookie) still sees the original Conflict cleanly and not "Decided by a person"
         const browserBHtml = await (await fetch(`${baseUrl}/visits/e03-photos-disagree`)).text();
-        assert.doesNotMatch(browserBHtml, /Clay pantile[\s\S]{0,200}Decided by a person/);
+        assert.doesNotMatch(browserBHtml, /Decided by a person/);
+        assert.match(browserBHtml, /Conflict/);
 
         // Browser A Reset clears its cookie
         const resetRes = await fetch(`${baseUrl}/visits/e03-photos-disagree/reset`, {

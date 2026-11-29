@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Filled } from "../../pipeline/src/types.ts";
 import { beforeYouLeaveSpeech, findCachedSpeech, gradiumStatus } from "../../providers/src/index.ts";
-import { findVisitDir } from "./browser-state.ts";
+import { applyBrowserState, findVisitDir, isBrowserState, resolveBaseFilled } from "./browser-state.ts";
 import type { RouteContext } from "./routes.ts";
 
 /**
@@ -22,13 +22,16 @@ export async function speechRoute(ctx: RouteContext): Promise<boolean> {
   const visitDir = findVisitDir(id, ctx.root, ctx.visitsDir) ?? join(ctx.visitsDir, id);
   const fPath = join(visitDir, "filled.json");
 
-  let filled: Filled | null = null;
+  let base: Filled | null = null;
   if (existsSync(fPath)) {
     try {
-      filled = JSON.parse(readFileSync(fPath, "utf8")) as Filled;
+      base = JSON.parse(readFileSync(fPath, "utf8")) as Filled;
     } catch {}
+  } else if (isBrowserState()) {
+    base = resolveBaseFilled(visitDir);
   }
 
+  const filled = applyBrowserState(visitDir, id, base, ctx.req);
   if (!filled) return false;
 
   const text = beforeYouLeaveSpeech(filled);

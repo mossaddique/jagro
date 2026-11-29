@@ -38,7 +38,7 @@ import {
   vonageSmsStatus,
 } from "../../providers/src/index.ts";
 import { drawnState, WORDMARK } from "./brand.ts";
-import { applyBrowserState, buildBrowserStateCookie, findVisitDir, isBrowserState, listAvailableVisitDirs, readBrowserStateMap } from "./browser-state.ts";
+import { applyBrowserState, buildBrowserStateCookie, findVisitDir, isBrowserState, listAvailableVisitDirs, readBrowserStateMap, resolveBaseFilled } from "./browser-state.ts";
 import { beforeYouLeave, dashboardHtml, designHtml, summarize, type VisitRecord } from "./dashboard.ts";
 import { renderQrSvg } from "./qr.ts";
 import { PUBLIC_ROUTES, runRoutes, WORKSPACE_ROUTES, type RouteContext } from "./routes.ts";
@@ -170,6 +170,8 @@ function loadVisitFilled(id: string, dir: string, req?: IncomingMessage): Filled
     try { base = JSON.parse(readFileSync(fPath, "utf8")) as Filled; } catch {}
   } else if (isDemo() && demoCache?.has(id)) {
     base = demoCache.get(id)!.filled;
+  } else if (isBrowserState()) {
+    base = resolveBaseFilled(dir);
   }
   return base && req ? applyBrowserState(dir, id, base, req) : base;
 }
@@ -576,7 +578,7 @@ function visitPage(id: string, dir: string, notice = "", req?: IncomingMessage):
 <h2>The whole checklist</h2>${table(all, "")}
 <h2>How this was produced</h2><div class="panel"><ul>${Object.entries(filled.stages).map(([k, v]) => `<li><strong>${esc(k)}</strong>: ${esc(v)}</li>`).join("")}</ul><p class="reason">Outside calls in the last run: ${filled.usage.model_calls} model, ${filled.usage.search_calls} search. <a href="/visits/${esc(id)}/filled.json">Download the filled checklist (JSON)</a></p></div>`;
   }
-  const hasBaseline = existsSync(join(dir, "filled.baseline.json")) || isHostedDemo();
+  const hasBaseline = existsSync(join(dir, "filled.baseline.json")) || isHostedDemo() || isBrowserState();
   const resetBtn = hasBaseline
     ? `<form method="post" action="/visits/${esc(id)}/reset" style="display:inline"><button type="submit">Reset demo visit</button></form>`
     : "";
@@ -938,7 +940,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
     if (isOffline()) return send(res, 503, "Text-to-speech is switched off in offline mode.", "text/plain");
     const status = gradiumStatus();
     if (!status.ok) return send(res, 503, status.reason, "text/plain");
-    const filled = loadVisitFilled(id, dir);
+    const filled = loadVisitFilled(id, dir, req);
     if (!filled) return send(res, 404, "Visit is not filled yet.", "text/plain");
     const text = beforeYouLeaveSpeech(filled);
     try {

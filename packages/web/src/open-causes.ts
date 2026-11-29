@@ -1,6 +1,6 @@
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { listAvailableVisitDirs } from "./browser-state.ts";
+import { isBrowserState, listAvailableVisitDirs, resolveBaseFilled } from "./browser-state.ts";
 import { type RouteContext } from "./routes.ts";
 import { getLedgerDir, loadLearnedRules, undoLearnedMapping, type FirstFillEvent } from "../../pipeline/src/ledger.ts";
 import type { Filled } from "../../pipeline/src/types.ts";
@@ -58,9 +58,11 @@ export async function openCausesRoute(ctx: RouteContext): Promise<boolean> {
       const map = new Map<string, { label: string; open: Set<string>; total: Set<string> }>();
       for (const { id: vid, dir } of listAvailableVisitDirs(ctx.root, ctx.visitsDir)) {
         const fPath = join(dir, "filled.json");
-        if (!existsSync(fPath)) continue;
         try {
-          const filled = JSON.parse(readFileSync(fPath, "utf8")) as Filled;
+          const filled = existsSync(fPath)
+            ? (JSON.parse(readFileSync(fPath, "utf8")) as Filled)
+            : (isBrowserState() ? resolveBaseFilled(dir) : null);
+          if (!filled) continue;
           for (const itemId of filled.order || Object.keys(filled.items || {})) {
             const it = filled.items?.[itemId];
             if (!it || it.type === "Signature") continue;
