@@ -1,62 +1,44 @@
 # Jagro Status on `next`
 
-Updated: 2026-11-29 18:05 CET
+Updated: 2026-11-29 18:22 CET
 Base commit from `main`: `3c196b4` (live deployment untouched; all active work happens strictly on branches).
 
 ## 1. What Is Merged Into `next`
 - Baseline `main` (`3c196b4`): 6-stage pipeline (`Map`, `Perceive`, `Listen`, `Reconcile`, `Verify`, `Flag`), web workspace (`/`, `/new`, `/visits/:id`, `/open-causes`, `/results`, `/site`, `/u/:token`), walkthrough video intake and search, optional visit location, `112` unit tests, and `33` acceptance checks green.
-- `STATUS.md` survival tracking initialized on `next` and pushed to `origin/next`.
+- Survival status tracking (`STATUS.md`) active on `origin/next`.
 
-## 2. What Is In Progress and On Which Branch
+## 2. Phase 1 Competitive Study Progress (`~/jagro-study/reports/`)
+- **6 of 9 completed, verified in real Google Chrome, and cleaned up**:
+  1. `aerolalit/visitproof` (Unlicensed): `21/21` unit tests pass, `21` screenshots (`aerolalit-visitproof.md`).
+  2. `rhaveen-sa/fieldproof-ai` (Unlicensed): `73/73` pytest pass, `20` screenshots (`rhaveen-sa-fieldproof-ai.md`).
+  3. `berkayozdemr/onSiteAssist` (MIT with Reonic notice): `490/490` Vitest pass, `28` screenshots (`berkayozdemr-onSiteAssist.md`).
+  4. `Rouxxel/repilot` (Apache-2.0): `111/111` pytest + `54/54` Vitest pass, `24` screenshots (`Rouxxel-repilot.md`).
+  5. `erfanul007/ReonSightAI` (Unlicensed): `334` pytest + `210/210` Vitest pass, `26` screenshots (`erfanul007-ReonSightAI.md`).
+  6. `tayyab5800/site-visit-copilot-bbh2026` (MIT): `49` pytest pass + Vite build pass, `19` screenshots (`tayyab5800-site-visit-copilot-bbh2026.md`).
+- **3 of 9 finishing right now**:
+  - `YockerFX/site-visit-copilot` (MIT, iOS + web screenshots captured)
+  - `fdddf/site-visit-copilot` (Unlicensed, iOS Simulator active)
+  - `yangpeduto/APHAN_Reonic` (MIT)
 
-### Product, Contracts, and Handover Documentation
-- `docs/product` (`jagro-worktrees/product`): `docs/PRODUCT.md` single journey for field consultant, homeowner, office planner, and downstream teams (Planning, Offer, Grid registration, Install crew), plus explicit inclusion or one-line exclusion reason for every capability across all nine studied builds.
-- `docs/specs` (`jagro-worktrees/specs`): Per-feature specs in `specs/*.md` and cross-repo capability matrix.
-- `docs/contracts` (`jagro-worktrees/contracts`): `docs/contracts/DATA_MODEL.md`, `API_ROUTES.md`, `EVENTS_AND_TYPES.md`, and `VOCABULARY.md`.
-- `docs/handover` (`jagro-worktrees/docs-handover`): Root `AGENTS.md` (under 200 lines), `ARCHITECTURE.md`, `DESIGN.md`, `docs/DECISIONS.md`, `docs/RUNBOOK.md`, `docs/HANDOFF.md`, and `.env.example` with zero-key mock mode.
+## 3. Active Branches In Progress (All Running in Parallel)
+- `docs/product` (`Product Agent 1`): Writing `docs/PRODUCT.md` single 4-persona journey + 9-repo capability disposition table.
+- `docs/specs` (`Product Agent 2`): Writing `specs/*.md` per-feature EARS specifications.
+- `docs/contracts` (`Contracts Agent`): Writing `docs/contracts/{VOCABULARY,DATA_MODEL,API_ROUTES,EVENTS_AND_TYPES}.md`.
+- `docs/handover` (`Docs Agent`): Writing `AGENTS.md` (<200 lines), `ARCHITECTURE.md`, `DESIGN.md`, `docs/DECISIONS.md`, `docs/RUNBOOK.md`, `docs/HANDOFF.md`, and `.env.example`.
+- `feat/guided-capture` (`Builder A`): Phone guided camera walkthrough with blur, dark, glare, and wrong-subject retake checks.
+- `feat/eval-20` (`Builder B`): 20+ fresh evaluation visits with planted traps, opaque filenames, and deliberately bad photos.
+- `feat/homeowner-chat` (`Builder C1`) & `feat/homeowner-chat-ui` (`Builder C2`): Multi-turn guided homeowner follow-up over SMS, WhatsApp, and `/c/:token` mobile web.
+- `feat/team-readiness` (`Builder D1`) & `feat/team-readiness-ui` (`Builder D2`): Readiness gates and blocker routing for `Planning`, `Offer`, `Grid registration`, and `Install crew`.
+- `feat/outside-data` (`Builder E1`) & `feat/outside-data-ui` (`Builder E2`): Keyless public roof/solar/grid prefill (OSM + EU PVGIS + VNB table + offline seeds) with optional Google Solar / Tavily enhancement.
+- `feat/ios-sync-api` (`Builder F1`) & `feat/ios-app` (`Builder F2`): Native SwiftUI iPhone app (`ios/JagroField.xcodeproj`) with guided capture, conversation recording, cellar offline queue, and server sync.
+- `feat/second-provider` (`Builder G`): Unified `ModelProvider` interface, second provider (`openai-compat`), dual-provider evals, and saved reply cassettes for zero-key mock mode.
 
-### Phase 1 Study Agents (`~/jagro-study/`)
-- Completed with full reports and Chrome screenshots:
-  - `aerolalit/visitproof` (`~/jagro-study/reports/aerolalit-visitproof.md`, 21 screenshots)
-  - `rhaveen-sa/fieldproof-ai` (`~/jagro-study/reports/rhaveen-sa-fieldproof-ai.md`, 20 screenshots)
-- Finishing reports and screenshots:
-  - `YockerFX/site-visit-copilot` (iOS Simulator + web screenshots captured)
-  - `fdddf/site-visit-copilot` (iOS Simulator running)
-  - `berkayozdemr/onSiteAssist`
-  - `tayyab5800/site-visit-copilot-bbh2026`
-  - `yangpeduto/APHAN_Reonic`
-  - `erfanul007/ReonSightAI`
-  - `Rouxxel/repilot`
+## 4. Next Immediate Merges Into `next`
+1. Merge `docs/contracts`, `docs/product`, `docs/specs`, and `docs/handover` into `next` as soon as each passes `make check`.
+2. Run independent QA subagents on each `feat/*` slice as it finishes, then merge QA-approved slices into `next` via the Integration agent with `make check` + full browser journey verification after every merge.
+3. Run Design QC across all 6 states, 3 Stranger Tests (`docs/stranger-tests/`), and the <30-minute Fresh-Clone Test.
 
-### Phase 2 Build Slice Branches
-- `feat/guided-capture` (`jagro-worktrees/guided-capture`): Guided phone camera capture walking required slots with instant blur, dark, glare, and wrong-subject retake prompts.
-- `feat/eval-20` (`jagro-worktrees/eval-20`): 20+ freshly generated evaluation visits with planted traps and deliberately bad photos, scored with code stages and live runs kept strictly separate.
-- `feat/homeowner-chat` + `feat/homeowner-chat-ui`: Multi-turn guided homeowner conversation over SMS, WhatsApp, and mobile chat fallback.
-- `feat/team-readiness` + `feat/team-readiness-ui`: Downstream readiness gates and blockers for Planning, Offer, Grid registration, and Install crew.
-- `feat/outside-data` + `feat/outside-data-ui`: Pre-visit roof and address prefill working with zero keys (public open data + offline fixtures) and enhanced when keys are present.
-- `feat/ios-sync-api` + `feat/ios-app`: Native SwiftUI consultant app (`ios/`) with guided capture, audio recording, offline cellar queue, and server sync.
-- `feat/second-provider`: Unified `ModelProvider` interface across every model call, second provider implementation, dual-provider evals, and saved reply cassettes for zero-key demo replay.
-
-## 3. Merge Queue & Next Gates
-1. Land `docs/contracts` and `docs/product` + `docs/specs` into `next` after copy/design gate (`make check`).
-2. Run independent QA agent per completed build slice (`git diff` audit, `make check`, real Chrome / iOS Simulator click-through against `docs/contracts/` and `docs/PRODUCT.md`).
-3. Integration agent merges QA-passed slices sequentially into `next`, wiring shared routes in `packages/web/src/routes.ts` and `packages/web/src/server.ts`, running `make check` and full journey walk after every merge.
-4. Design QC audit across all 6 screen states (`empty`, `loading`, `error`, `offline`, `partial`, `done`), 3 Stranger Tests (`docs/stranger-tests/`), and Fresh-Clone Test (<30 min target).
-
-## 4. What a New Owner Should Do First If Picking This Up Cold
-1. Clone the repository and check out `next`:
-   ```bash
-   git clone https://github.com/mossaddique/jagro.git
-   cd jagro
-   git checkout next
-   ```
-2. Run the full offline verification gate (zero npm install and zero keys needed):
-   ```bash
-   make check
-   ```
-3. Inspect unmerged in-flight branches on `origin`:
-   ```bash
-   git fetch --all
-   git branch -r --sort=-committerdate
-   ```
-4. Read `docs/PRODUCT.md` and `docs/contracts/` (or on `origin/docs/product` and `origin/docs/contracts` if not yet merged), review each `feat/*` branch's `BRANCH_NOTES.md`, run `make check` on each branch, and merge into `next` without touching `main`.
+## 5. What a New Owner Should Do First
+1. `git clone https://github.com/mossaddique/jagro.git && cd jagro && git checkout next`
+2. Run `make check` (zero `npm install` and zero API keys required).
+3. Run `git fetch --all && git branch -r --sort=-committerdate` to inspect every pushed `docs/*` and `feat/*` branch, check each branch's `BRANCH_NOTES.md`, and merge green QA-verified branches into `next` (never push to `main`).
