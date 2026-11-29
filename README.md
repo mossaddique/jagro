@@ -11,6 +11,8 @@ Every external partner connects through isolated adapters in `packages/providers
 | Partner | Role | Works on the live app | Details |
 |---|---|---|---|
 | Gemini | Multimodal perception, spoken listening, audio transcription, and grounded verification | Yes | Live API calls with strict JSON schemas and disk cache; replaying cached visits costs 0 outside calls |
+| Gemini Files API | Walkthrough video intake (moments and transcript) | Yes | Uploads mp4, mov, or webm up to 100 MB (3 min), runs one schema-validated video review call, captures still frames in the browser, and deletes the remote file afterwards |
+| Browser Geolocation | Optional visit location and coordinates | Yes | Checked Google Maps Platform (not enabled on this account); uses an optional plain address field plus browser geolocation coordinates with no third-party provider |
 | Tavily | Verified regulatory standards and technical norms lookup | No | Used offline/CLI for regulatory lookup (DIN VDE, TRGS, TAB); not called during live app requests |
 | Aikido | Repository security analysis and upload route security audit | No | Repository and upload route security audit; not called at runtime on the live app |
 | Gradium | Spoken readout of open items before leaving the site | Yes | Live text-to-speech readout at `Read aloud` (`POST /visits/:id/aloud`) with disk cache |
