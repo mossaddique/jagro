@@ -25,9 +25,9 @@ export const isOpen = (i: FilledItem): boolean =>
 const ORDER: VisitState[] = ["High flag", "Needs review", "Ready to plan", "Not filled"];
 
 /** True for paperwork and registration items handled at the desk rather than by inspecting the house. */
-export function isOfficeOnlyItem(item: FilledItem): boolean {
+export function isOfficeOnlyItem(item: FilledItem, filled?: Filled): boolean {
   const t = (item.title || "").toLowerCase();
-  return (
+  if (
     t.includes("power of attorney") ||
     t.includes("vollmacht") ||
     t.includes("mandate") ||
@@ -40,8 +40,23 @@ export function isOfficeOnlyItem(item: FilledItem): boolean {
     t.includes("tariff") ||
     t.includes("reduced grid fees") ||
     t.includes("14a enwg") ||
-    t.includes("apply for a meter")
-  );
+    t.includes("apply for a meter") ||
+    t.includes("is the building listed") ||
+    t.includes("heritage protection") ||
+    t.includes("listed building") ||
+    t.startsWith("more information about") ||
+    t.startsWith("details of the existing system") ||
+    t.includes("connection to the control box")
+  ) {
+    return true;
+  }
+  if (t.includes("photos of the solar thermal system") && filled) {
+    const solarThermalUnconfirmed = Object.values(filled.items).some(
+      (other) => (other.title || "").toLowerCase().includes("is there a solar thermal system") && other.status !== "filled",
+    );
+    if (solarThermalUnconfirmed) return true;
+  }
+  return false;
 }
 
 /** Labels repeated checklist item titles by their block (or distinct segment) so every row is unambiguous. */
@@ -226,20 +241,22 @@ export function itemSeriousnessRank(item: FilledItem, flags: { level: string; to
   const t = (item.title || "").toLowerCase();
   const r = (item.reason || "").toLowerCase();
 
-  // Tier 1: High-severity flags / safety & unusable photo issues (asbestos, meter cabinet hazard, blur/unusable roof photo)
+  // Tier 1: High-severity flags / safety & unreadable photo issues (asbestos, meter cabinet hazard, blur/unusable/unreadable photo)
   const isSafetyOrUnusable =
     r.includes("blur") ||
     r.includes("unusable") ||
     r.includes("not usable") ||
-    r.includes("no usable photo") ||
+    r.includes("no meter number") ||
+    r.includes("could be read") ||
     t.includes("asbestos") ||
     r.includes("asbestos") ||
     t.includes("hazard") ||
     flags.some((f) => {
       if (f.level !== "high") return false;
       const fTopic = (f.topic || "").toLowerCase();
-      const fText = (f.text || "").toLowerCase();
-      if (fTopic.includes("meter") && (t.includes("meter") || t.includes("cabinet"))) return true;
+      if (fTopic.includes("meter")) {
+        return t.includes("meter cabinet") || (item.type === "Image" && t.includes("meter"));
+      }
       if (fTopic.includes("asbestos") && (t.includes("asbestos") || r.includes("asbestos"))) return true;
       if (fTopic && t.includes(fTopic)) return true;
       return false;
@@ -249,24 +266,11 @@ export function itemSeriousnessRank(item: FilledItem, flags: { level: string; to
   // Tier 2: Conflicts (e.g. Roof pitch: the sources disagree)
   if (item.status === "conflict" || r.includes("disagree") || r.includes("sources disagree")) return 2;
 
-  // Tier 4: Lower-urgency administrative/commercial questions LAST
-  const isAdmin =
-    t.includes("competing offer") ||
-    t.includes("offer received") ||
-    t.includes("listed") ||
-    t.includes("heritage protection") ||
-    t.includes("date of birth") ||
-    t.includes("power of attorney") ||
-    t.includes("financing") ||
-    t.includes("commercial") ||
-    t.includes("when should") ||
-    t.includes("timeline") ||
-    t.includes("budget") ||
-    t.includes("payment");
-  if (isAdmin) return 4;
+  // Tier 3: Missing or unfilled photo slots
+  if (item.type === "Image") return 3;
 
-  // Tier 3: Missing photos & technical/measurement items
-  return 3;
+  // Tier 4: Not sure & Ask questions
+  return 4;
 }
 
 /** The consultant's list for one visit: what to capture before driving away. Empty when nothing is open. */
@@ -286,8 +290,8 @@ export function beforeYouLeave(filled: Filled): string {
     openEntries.push({ id, item: i, rank: itemSeriousnessRank(i, filled.flags) });
   }
 
-  // Sort strictly by seriousness tier (1 to 4)
-  openEntries.sort((a, b) => a.rank - b.rank);
+  // Sort strictly by seriousness tier (1 to 4), with Not sure before Ask in Tier 4
+  openEntries.sort((a, b) => a.rank - b.rank || ((a.item.status === "needs human" ? 0 : 1) - (b.item.status === "needs human" ? 0 : 1)));
 
   if (!openEntries.length && unseenHigh === 0) {
     return drawnState("nothing-open", "Nothing left open. You can leave.", "Every answer is filled. The planner takes it from here.");
@@ -304,8 +308,8 @@ export function beforeYouLeave(filled: Filled): string {
     return `<li><span class="state mild">Check</span><span>${link}${i.status === "conflict" ? ": the sources disagree" : ": Jagro is not sure. Check it yourself"}</span></li>`;
   };
 
-  const siteEntries = openEntries.filter((e) => !isOfficeOnlyItem(e.item));
-  const officeEntries = openEntries.filter((e) => isOfficeOnlyItem(e.item));
+  const siteEntries = openEntries.filter((e) => !isOfficeOnlyItem(e.item, filled));
+  const officeEntries = openEntries.filter((e) => isOfficeOnlyItem(e.item, filled));
   const siteTodo = siteEntries.map(formatTodo);
   const officeTodo = officeEntries.map(formatTodo);
 

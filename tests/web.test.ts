@@ -1074,6 +1074,25 @@ test("/site serves marketing page and static assets under one host", async () =>
     const screenRes = await fetch(`${baseUrl}/site/screens/tab-a-1280.png`);
     assert.equal(screenRes.status, 200);
     assert.match(screenRes.headers.get("content-type") ?? "", /image\/png/);
+
+    for (const banned of [
+      "e15",
+      "answer-key",
+      "evals/report.json",
+      "reonic-01 test bundle",
+      "Verify v2 live-verified",
+      "behind flag",
+      "N + 2 model calls",
+      "/visits/:id/aloud",
+      "rule-sources CLI",
+      "/open-causes",
+      "/u/:token",
+      "roof_01.jpg",
+      "roof_02.jpg",
+      "meter_01.jpg",
+    ]) {
+      assert.equal(html.includes(banned), false, `/site must not expose internal string "${banned}"`);
+    }
   } finally {
     server.close();
   }
@@ -1334,5 +1353,114 @@ test("Origin allowlist accepts https://jagro.vercel.app via JAGRO_ALLOWED_ORIGIN
     mockBeam.close();
     vercelSrv.close();
     beamSrv.close();
+  }
+});
+
+test("Still open tab shows Can I leave? house-only count, ready-band when house is clear, Ask tag for Yes/No, and visible .state badge on every open card", async () => {
+  const visitId = `test-can-leave-${Date.now()}`;
+  const visitDir = join(ROOT, "data", "visits", visitId);
+  cpSync(join(ROOT, "fixtures", "visits", "v01"), visitDir, { recursive: true });
+  const { server, baseUrl } = await startWebServer();
+
+  try {
+    const checklist: Checklist = {
+      name: "Can I Leave Test",
+      blocks: [
+        {
+          name: "PV",
+          segments: [
+            {
+              name: "PV: Basic customer information",
+              items: [
+                {
+                  id: "q_offer",
+                  type: "Radio",
+                  title: "Competing offer received?",
+                  parts: [{ id: "y", text: "Yes" }, { id: "n", text: "No" }],
+                },
+                {
+                  id: "q_solar_thermal",
+                  type: "Radio",
+                  title: "Is there a solar thermal system?",
+                  parts: [{ id: "y", text: "Yes" }, { id: "n", text: "No" }],
+                },
+                {
+                  id: "q_roof_photos",
+                  type: "Image",
+                  title: "Photos of the roof surfaces",
+                  parts: [{ id: "roof_cover", title: "Roof surfaces to cover" }],
+                },
+                {
+                  id: "q_poa",
+                  type: "Image",
+                  title: "Photo or file of the power of attorney",
+                  parts: [{ id: "poa_file", title: "Power of attorney" }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    writeFileSync(join(visitDir, "checklist.json"), JSON.stringify(checklist, null, 2));
+
+    const filledWithHouse: Filled = {
+      visit: visitDir,
+      checklist: "Can I Leave Test",
+      items: {
+        q_offer: { title: "Competing offer received?", type: "Radio", status: "missing", value: null, evidence: [] },
+        q_solar_thermal: { title: "Is there a solar thermal system?", type: "Radio", status: "needs human", value: "Yes", partIds: ["y"], reason: "Uncertain from conversation.", evidence: [] },
+        q_roof_photos: { title: "Photos of the roof surfaces", type: "Image", status: "missing", value: null, evidence: [] },
+        q_poa: { title: "Photo or file of the power of attorney", type: "Image", status: "missing", value: null, evidence: [] },
+      },
+      order: ["q_offer", "q_solar_thermal", "q_roof_photos", "q_poa"],
+      flags: [],
+      overrides: {},
+      date: "2026-11-29",
+      stages: {},
+      usage: { model_calls: 0, search_calls: 0, cache_hits: 0 },
+    };
+    writeFileSync(join(visitDir, "filled.json"), JSON.stringify(filledWithHouse, null, 2));
+
+    await withEnv({ JAGRO_DEMO: "", JAGRO_BROWSER_STATE: "", JAGRO_HOSTED: "", JAGRO_OFFLINE: "1" }, async () => {
+      const html = await (await fetch(`${baseUrl}/visits/${visitId}`)).text();
+      // Header shows total open (4), while house band counts ONLY the 2 house items
+      assert.match(html, /Still open \(4\)/);
+      assert.match(html, /<p class="can-leave-kicker"[^>]*>Can I leave\?<\/p><h2>Not yet\. 2 things to do before you leave\.<\/h2>/);
+      assert.match(html, /While you are at the house/);
+      // Checklist section header deduplicates "PV: PV: ..."
+      assert.doesNotMatch(html, /PV:\s*PV:/);
+      assert.match(html, /PV: Basic customer information/);
+
+      const openPanel = html.slice(html.indexOf('id="tab-open"'), html.indexOf('id="tab-checklist"'));
+      // Every open card has a .state badge
+      const cards = openPanel.match(/<div class="open-card[\s\S]*?(?=<div class="open-card|<h2|<footer>|$)/g) ?? [];
+      assert.equal(cards.length, 4);
+      for (const card of cards) {
+        assert.match(card, /<span class="state /);
+      }
+      // Yes/No question (even with status needs human) gets Ask badge
+      assert.match(openPanel, /id="q_solar_thermal">\s*<div class="row"[^>]*><span class="state mild">Ask<\/span>/);
+      // Office Image item gets Document badge
+      assert.match(openPanel, /id="q_poa">\s*<div class="row"[^>]*><span class="state mild">Document<\/span>/);
+
+      // When only office items remain open, ready-band renders "Yes. Nothing is open at the house."
+      const officeOnlyFilled: Filled = {
+        ...filledWithHouse,
+        items: {
+          ...filledWithHouse.items,
+          q_solar_thermal: { ...filledWithHouse.items.q_solar_thermal, status: "filled" },
+          q_roof_photos: { ...filledWithHouse.items.q_roof_photos, status: "filled" },
+        },
+      };
+      writeFileSync(join(visitDir, "filled.json"), JSON.stringify(officeOnlyFilled, null, 2));
+      const officeHtml = await (await fetch(`${baseUrl}/visits/${visitId}`)).text();
+      assert.match(officeHtml, /Yes\. Nothing is open at the house\./);
+      assert.match(officeHtml, /Only office items remain below\./);
+      assert.match(officeHtml, /For the office/);
+    });
+  } finally {
+    server.close();
+    rmSync(visitDir, { recursive: true, force: true });
   }
 });

@@ -93,15 +93,15 @@
 <div class="card">
 <span class="tag">On site</span>
 <h3>Field consultant</h3>
-<p>Fast multimodal intake costing at most N + 2 model calls per visit. Everything caches locally.</p>
+<p>Fast photo and conversation intake for every visit. Everything caches locally.</p>
 <p><strong>Before you leave the site:</strong> Prioritizes missing photos and safety risks in seriousness order.</p>
 <p><strong>Gradium voice replay:</strong> Speaks remaining to-do items aloud so the consultant can listen while packing tools.</p>
-<p><strong>Homeowner upload link:</strong> Signed one-time link (/u/:token) so customers can photograph an attic later.</p>
+<p><strong>Homeowner upload link:</strong> Signed one-time link so customers can photograph an attic or utility room later.</p>
 </div>
 <div class="card">
 <span class="tag">After leaving</span>
 <h3>Technical planner</h3>
-<p>Complete evidence grid showing cropped photo regions and word-for-word spoken quotes with timestamps.</p>
+<p>Complete evidence grid showing site photos and word-for-word spoken quotes with timestamps.</p>
 <p><strong>Explicit conflicts:</strong> When photos and homeowner disagree, Jagro proposes the photo and flags the conflict.</p>
 <p><strong>Decided by a person:</strong> Planners confirm the true value with one click, locking the audited answer.</p>
 <p><strong>Safety flags:</strong> Automated checks for TRGS 519 asbestos and DIN VDE meter cabinet upgrades.</p>
@@ -110,8 +110,8 @@
 <span class="tag">Across visits</span>
 <h3>Company learning</h3>
 <p>Connects day-to-day installer corrections back to system improvements.</p>
-<p><strong>Open causes ledger:</strong> Every override and conflict resolution writes to ClickHouse (/open-causes).</p>
-<p><strong>Root cause tracking:</strong> Records why an item failed (glare, audio noise, unusual roof covering).</p>
+<p><strong>Insights ledger:</strong> Every correction and conflict resolution is stored in ClickHouse.</p>
+<p><strong>Root cause tracking:</strong> Records why an item was left open (glare, audio noise, unusual roof covering).</p>
 <p><strong>Continuous tuning:</strong> Quantitative feedback to refine prompts, checklist rules, and field guidelines.</p>
 </div>
 </div>
@@ -135,13 +135,13 @@
 <th scope="row">Tile type</th>
 <td>Other</td>
 <td><span class="state mild">Conflict</span></td>
-<td>Photo roof_01.jpg shows corrugated fibre cement sheets. Said at 1:04: "Clay tiles, the normal ones"</td>
+<td>Roof photo shows corrugated fibre cement sheets. Said at 1:04: "Clay tiles, the normal ones"</td>
 </tr>
 <tr>
 <th scope="row">Meter cabinet replacement</th>
 <td>Yes</td>
 <td><span class="state mild">Conflict</span></td>
-<td>Photo meter_01.jpg shows outdated screw fuses. Said at 1:19: "it is a modern one"</td>
+<td>Meter cabinet photo shows outdated screw fuses. Said at 1:19: "it is a modern one"</td>
 </tr>
 <tr>
 <th scope="row">House connection box and main fuse</th>
@@ -164,19 +164,19 @@
 <span class="state severe">High flag</span>
 <h3>Asbestos hazard</h3>
 <p>The roof shows corrugated fibre cement sheets, which may contain asbestos under TRGS 519. Needs certified assessment before work.</p>
-<p class="reason">Source: Photo roof_01.jpg, photo roof_02.jpg</p>
+<p class="reason">Source: Roof site photos</p>
 </div>
 <div class="card">
 <span class="state severe">High flag</span>
 <h3>Outdated meter cabinet</h3>
 <p>Old three-point mounting with screw fuses does not meet modern TAB 2023 or DIN VDE standards for solar feed-in.</p>
-<p class="reason">Source: Photo meter_01.jpg</p>
+<p class="reason">Source: Meter cabinet photo</p>
 </div>
 <div class="card">
 <span class="state mild">Medium flag</span>
 <h3>Heat pump sound distance</h3>
 <p>Distance to boundary not confirmed. Must check TA Laerm compliance before outdoor placement.</p>
-<p class="reason">Source: Spoken consultation note</p>
+<p class="reason">Source: Spoken conversation note</p>
 </div>
 </div>
 </section>
@@ -184,30 +184,30 @@
 <section id="evals">
 <h2>Evaluations and honest benchmarks</h2>
 <p class="section-intro">We report evaluation metrics across three distinct cohorts. We never combine them into a single misleading ratio.</p>
-<p><em>Notice: Test visits in this repository pair ungrouped reference photographs with conversation transcripts, and do not represent one single real house.</em></p>
+<p><em>Notice: Example visits pair ungrouped reference photographs with conversation transcripts, and do not represent one single real house.</em></p>
 
 <div class="grid-3">
 <div class="card">
 <span class="tag">Cohort A: Code stage</span>
 <h3>6 offline visits</h3>
 <p><strong>40 of 40</strong> items correct (100%).</p>
-<p>Deterministic TypeScript logic testing conditions, reconciliation, conflict flagging, and verify downgrades with 0 outside model calls.</p>
+<p>Deterministic checklist logic testing conditions, reconciliation, conflict flagging, and evidence verification with 0 outside model calls.</p>
 </div>
 <div class="card">
 <span class="tag">Cohort B: Live Gemini</span>
 <h3>12 multi-photo visits</h3>
-<p><strong>57 of 57</strong> values correct (100%).<sup><a href="#fn-e15" id="ref-e15">1</a></sup></p>
-<p><strong>55 of 57</strong> statuses match expected. 2 items declined to fill by design (hedged speaker and unconfirmed primary residence kept as needs human).</p>
+<p><strong>57 of 57</strong> values correct (100%).<sup><a href="#fn-key" id="ref-key">1</a></sup></p>
+<p><strong>55 of 57</strong> statuses match expected. 2 items declined to fill by design (hedged speaker and unconfirmed primary residence kept as needs a person).</p>
 <p>4 of 4 planted conflicts found. 25 of 25 risk flags raised. 0 items filled without evidence.</p>
 </div>
 <div class="card">
 <span class="tag">Cohort C: Real checklist</span>
-<h3>reonic-01 test bundle</h3>
-<p><strong>29</strong> filled, <strong>20</strong> open, <strong>6</strong> needs a person, and <strong>4</strong> flags across the 62-item Reonic checklist (55 answers plus 7 signatures).</p>
+<h3>62-item field checklist</h3>
+<p><strong>29</strong> filled, <strong>20</strong> open, <strong>6</strong> needs a person, and <strong>4</strong> flags across 62 items (55 answers plus 7 signatures).</p>
 <p>Documented gaps: meter cabinet number missing despite extracted meters, hot water note routed to another field, solar thermal negative not inferred from silence.</p>
 </div>
 </div>
-<p id="fn-e15" class="muted" style="font-size:var(--size-small)"><sup>1</sup> One test answer key (<code>e15</code>) was corrected during evaluation because its paired transcript requested both PV and a heat pump (recorded in <code>evals/report.json</code>).</p>
+<p id="fn-key" class="muted" style="font-size:var(--size-small)"><sup>1</sup> One test checklist key was corrected during evaluation because its paired conversation asked for both solar and a heat pump.</p>
 </section>
 
 <section id="partners">
@@ -227,32 +227,32 @@
 <tr>
 <th scope="row">Google DeepMind</th>
 <td>Vision, listening, verification</td>
-<td>Gemini 2.5 with JSON schema</td>
+<td>Gemini models with JSON schema</td>
 <td>Live API with disk cache (0 calls on replay)</td>
 </tr>
 <tr>
 <th scope="row">Gradium</th>
 <td>Spoken checklist readout</td>
-<td>HTTPS TTS at /visits/:id/aloud</td>
-<td>Live when configured, cached WAV on disk</td>
+<td>Text-to-speech readout for open items</td>
+<td>Live when configured, cached audio on disk</td>
 </tr>
 <tr>
 <th scope="row">Tavily</th>
 <td>Technical norm verification</td>
-<td>rule-sources CLI checking DIN VDE and TRGS</td>
-<td>Live API with disk cache and daily cap</td>
+<td>Regulatory lookup checking DIN VDE and TRGS</td>
+<td>Offline lookup with disk cache and daily cap</td>
 </tr>
 <tr>
 <th scope="row">ClickHouse</th>
 <td>Columnar event ledger</td>
-<td>HTTPS plain SQL on port 8443</td>
-<td>Live when configured, powers /open-causes</td>
+<td>HTTPS SQL event store</td>
+<td>Live when configured, powers the Insights ledger</td>
 </tr>
 <tr>
 <th scope="row">Vonage</th>
 <td>Two-factor SMS verification</td>
-<td>Verify v2 with signed session cookies; copyable `/u/:token` links and QR codes</td>
-<td>Verify v2 live-verified for hosted 2FA; optional SMS send behind flag</td>
+<td>Signed session cookies; copyable homeowner upload links and QR codes</td>
+<td>Disabled on the public demo; optional SMS sign-in when configured</td>
 </tr>
 <tr>
 <th scope="row">Aikido</th>
@@ -269,11 +269,11 @@
 <h2>Frequently asked questions</h2>
 <dl>
 <dt>What makes Jagro different from a general note-taking assistant?</dt>
-<dd>Jagro never fills an answer without citing verifiable evidence. Every value is backed by an exact photo crop or a spoken sentence with a timestamp. When photos and homeowner statements disagree, Jagro flags the conflict and proposes the photo rather than guessing.</dd>
+<dd>Jagro never fills an answer without citing verifiable evidence. Every value is backed by a site photo or a spoken sentence with a timestamp. When photos and homeowner statements disagree, Jagro flags the conflict and proposes the photo rather than guessing.</dd>
 <dt>Does Jagro work without internet in a basement?</dt>
-<dd>Yes. Jagro has zero runtime npm dependencies. It can run fully offline using cached stage results or a local inference server running quantized models (such as Qwen on llama.cpp). View docs/LOCAL_MODE.md for configuration details.</dd>
+<dd>Yes. Jagro has zero runtime npm dependencies. It can run fully offline using cached stage results or a local inference server running quantized models. See the local mode guide in the repository for configuration details.</dd>
 <dt>Can I try the hosted demo?</dt>
-<dd>Yes. The hosted demo is pre-seeded with the reonic-01 test bundle. You can resolve conflicts, adjust photo slots, and reset the demo state at any time.</dd>
+<dd>Yes. The hosted demo is pre-seeded with a 62-item solar and heat pump visit. You can resolve conflicts, adjust photo slots, and reset the demo state at any time.</dd>
 <dt>Does Jagro replace an electrician or structural surveyor?</dt>
 <dd>No. Jagro highlights discrepancies and regulatory safety risks based on standard trade guidelines. A qualified professional always makes the final technical decision.</dd>
 </dl>

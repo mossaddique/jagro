@@ -1,10 +1,23 @@
 # Jagro: site visit copilot with verifiable evidence
 
-- Live workspace: [https://jagro.vercel.app](https://jagro.vercel.app)
-- Marketing site: [https://jagro.vercel.app/site](https://jagro.vercel.app/site)
-- Repository: [https://github.com/mossaddique/jagro](https://github.com/mossaddique/jagro)
+- Live app: [https://jagro.vercel.app](https://jagro.vercel.app)
+- Site: [https://jagro.vercel.app/site](https://jagro.vercel.app/site)
+- Demo video: PENDING
 
-Built at Big Berlin Hack, 28 to 29 November 2026. Track: Site Visit Copilot (Reonic).
+## Partner technologies
+
+Every external partner connects through isolated adapters in `packages/providers` with local fallbacks, mock tests, and disk caching:
+
+| Partner | Role | Works on the live app | Details |
+|---|---|---|---|
+| Gemini | Multimodal perception, spoken listening, and grounded verification | Yes | Live API calls with strict JSON schemas and disk cache; replaying cached visits costs 0 outside calls |
+| Tavily | Verified regulatory standards and technical norms lookup | No | Used offline/CLI for regulatory lookup (DIN VDE, TRGS, TAB); not called during live app requests |
+| Aikido | Repository security analysis and upload route security audit | No | Repository and upload route security audit; not called at runtime on the live app |
+| Gradium | Spoken readout of open items before leaving the site | Yes | Live text-to-speech readout at `Read aloud` (`POST /visits/:id/aloud`) with disk cache |
+| Vonage | Sign-in 2FA and homeowner SMS send | No | Sign-in 2FA and SMS send are disabled on the public live workspace; every slot provides a copyable `/u/:token` upload link and QR code |
+| ClickHouse | Columnar event store for visits, evaluations, and Loop 3 ledger | Yes | Live event storage powering `/open-causes` and visit saves; local disk fallback |
+
+Built at Big Berlin Hack, 28 to 29 November 2026. Track: Site Visit Copilot (Reonic). Repository: [https://github.com/mossaddique/jagro](https://github.com/mossaddique/jagro).
 
 When a solar, battery, or heat pump installer visits a property, they take site photographs, discuss technical requirements with the homeowner, and complete a detailed technical checklist. On busy visits, critical items slip through: an unreadable electricity meter, an outdated meter cabinet, or a missing photograph of the house connection fuse box (HAK). Overlooked hazards, like corrugated fibre cement roofs that may contain asbestos, create expensive delays on installation day.
 
@@ -37,19 +50,6 @@ Jagro organizes the site visit workflow into three feedback loops that connect t
 - Connects operational corrections back to system improvements.
 - **Correction-to-open-causes ledger (`/open-causes`)**: Every human override and conflict resolution is recorded into ClickHouse (`jagro_item_events`) with its assigned root cause (such as glare on meter glass, conflicting homeowner statement, or non-standard roof material).
 - Provides quantitative feedback to refine extraction prompts, tune checklist conditions, and update risk rules across the installation company.
-
-## Six-partner integrations
-
-Every external partner connects through isolated adapters in `packages/providers` with local fallbacks, mock tests, and disk caching:
-
-| Partner | Role | Integration details | Runtime mode and status |
-|---|---|---|---|
-| Google DeepMind | Multimodal perception, spoken listening, and grounded verification | Gemini cloud models (`gemini-4-carbon`, `gemini-4-hydrogen`) with strict JSON schemas | Live API calls with disk cache; replaying cached visits costs 0 outside calls |
-| Gradium | Spoken readout of open items before leaving the site | HTTPS TTS endpoint (`POST /visits/:id/aloud`) | Live when configured; pre-cached `.wav` replays at 0 calls in hosted demo |
-| Tavily | Verified regulatory standards and technical norms lookup | `rule-sources` CLI searching German standards (DIN VDE, TRGS, TAB) | Live API queries with disk cache and daily call cap protection |
-| ClickHouse | Columnar event store for visits, evaluations, and Loop 3 ledger | HTTPS plain SQL queries on port 8443 (`jagro_visits`, `jagro_item_events`) | Live when configured; powers `/open-causes` ledger; local disk fallback |
-| Vonage | Verify v2 two-factor sign-in for hosted workspace (plus flag-gated Messages SMS) | `/login`, `/verify` with signed HMAC session tokens; `POST /visits/:id/slots/:slotId/sms` | Verify v2 SMS code delivery passed live and 2FA is active in hosted mode with keys; homeowner SMS stays behind `JAGRO_ENABLE_HOMEOWNER_SMS=1` (off by default) while every slot generates a copyable `/u/:token` URL and QR code |
-| Aikido | Repository security analysis and upload route security audit | Connected to `mossaddique/jagro` GitHub repo + `docs/UPLOAD_SECURITY_REPORT.md` | Connected to repo; pre-merge and post-push checks verified |
 
 ## Evaluation results and honest metrics
 

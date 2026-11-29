@@ -788,6 +788,15 @@ function parseConflictParts(item: FilledItem): { photoVal: string; spokenVal: st
   return { photoVal, spokenVal, choices };
 }
 
+function isYesNoQuestion(item: FilledItem, source: Item | undefined): boolean {
+  const parts = source?.parts ?? [];
+  if (parts.length === 2) {
+    const labels = parts.map((p) => partLabel(p).toLowerCase()).sort();
+    if (labels[0] === "no" && labels[1] === "yes") return true;
+  }
+  return /^(is|does|can|has|are)\s/i.test((item.title || "").trim());
+}
+
 function openCardHtml(
   id: string,
   dir: string,
@@ -817,7 +826,11 @@ function openCardHtml(
     const why = isUnreadable
       ? "The attached photo is not readable yet. Take a clear photo or ask the homeowner."
       : `Needed: ${slotLabel}.`;
-    const badge = isUnreadable ? `<span class="state mild">Check</span>` : `<span class="state severe">Photo</span>`;
+    const badge = office
+      ? `<span class="state mild">Document</span>`
+      : isUnreadable
+        ? `<span class="state mild">Check</span>`
+        : `<span class="state severe">Photo</span>`;
 
     const matchesLink = Boolean(uploadLink && uploadLink.startsWith("/u/")) && (!uploadSlot || uploadSlot === slotId || uploadSlot.startsWith(`${itemId}:`));
     const fullUrl = matchesLink && req ? `${requestOrigin(req)}${uploadLink}` : "";
@@ -889,8 +902,9 @@ function openCardHtml(
       confirmForm = `<form method="post" action="/visits/${esc(id)}/correct" style="display:inline"><input type="hidden" name="item" value="${esc(itemId)}"><input type="hidden" name="kind" value="${esc(item.type)}"><input type="hidden" name="tab" value="open">${hiddenVals}<button type="submit" class="primary">Confirm</button></form>`;
     }
     const reasonText = item.reason ? cleanUserText(item.reason) : "Not sure from the sources.";
+    const badge = isYesNoQuestion(item, source) ? `<span class="state mild">Ask</span>` : `<span class="state mild">Not sure</span>`;
     return `<div class="${cardCls}" id="${esc(itemId)}">
-      <div class="row" style="justify-content:space-between;align-items:center"><span class="state mild">Not sure</span></div>
+      <div class="row" style="justify-content:space-between;align-items:center">${badge}</div>
       <h3>${esc(title)}</h3>
       <p class="muted">${esc(reasonText)}${proposedDisplay ? ` Proposed answer: ${proposedDisplay}.` : ""}</p>
       <div class="row" style="gap:var(--space-1)">
@@ -972,7 +986,15 @@ function checklistSectionTable(
         segRows.push(`<tr id="${esc(item.id)}"><th scope="row">${esc(label)}</th><td>${answerCell}</td><td>${statusWord}</td><td>${evidenceCell}</td></tr>`);
       }
       if (segRows.length) {
-        const heading = seg.name && block.name && seg.name !== block.name ? `${block.name}: ${seg.name}` : (seg.name || block.name || "Checklist");
+        const segAlreadyPrefixed = Boolean(
+          seg.name && block.name && (
+            seg.name.toLowerCase().startsWith(block.name.toLowerCase()) ||
+            /^(PV|HP)\s*:/i.test(seg.name)
+          ),
+        );
+        const heading = seg.name && block.name && seg.name !== block.name && !segAlreadyPrefixed
+          ? `${block.name}: ${seg.name}`
+          : (seg.name || block.name || "Checklist");
         sections.push(`<section class="checklist-section"><h2>${esc(heading)}</h2><div class="scroll"><table><thead><tr><th scope="col">Question</th><th scope="col">Answer</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>${segRows.join("")}</tbody></table></div></section>`);
       }
     }
@@ -1070,7 +1092,7 @@ document.getElementById("transcript").addEventListener("change", (e) => send(e.t
   const openEntries = answers
     .filter(([, i]) => isOpen(i))
     .map(([k, i]) => ({ id: k, item: i, rank: itemSeriousnessRank(i, filled.flags) }))
-    .sort((a, b) => a.rank - b.rank);
+    .sort((a, b) => a.rank - b.rank || ((a.item.status === "needs human" ? 0 : 1) - (b.item.status === "needs human" ? 0 : 1)));
   const filledCount = answers.filter(([, i]) => i.status === "filled").length;
   const openCount = openEntries.length;
   const risksCount = filled.flags.length;
@@ -1097,27 +1119,19 @@ document.getElementById("transcript").addEventListener("change", (e) => send(e.t
   <button type="button" role="tab" class="tab-btn" id="tab-btn-risks" data-tab="risks" aria-selected="${activeTab === "risks"}" aria-controls="tab-risks">Risks (${risksCount})</button>
 </div>`;
 
-  const siteEntries = openEntries.filter((e) => !isOfficeOnlyItem(e.item));
-  const officeEntries = openEntries.filter((e) => isOfficeOnlyItem(e.item));
+  const siteEntries = openEntries.filter((e) => !isOfficeOnlyItem(e.item, filled));
+  const officeEntries = openEntries.filter((e) => isOfficeOnlyItem(e.item, filled));
+  const houseCount = siteEntries.length;
   const renderCard = (e: { id: string; item: FilledItem }, office: boolean) =>
     openCardHtml(id, dir, e.id, e.item, filled, source.get(e.id), checklist, uploadSlot, uploadLink, req, office);
 
-  let tabAHtml = "";
-  if (openCount === 0) {
-    tabAHtml = `<div class="ready-band">
-      <h2>Nothing left open. You can leave.</h2>
-      <p>${filledCount} of ${answers.length} answers filled, each with its evidence.</p>
-      <button type="button" class="primary" data-switch-tab="checklist">Review the checklist</button>
-    </div>`;
-  } else {
-    const houseBlock = siteEntries.length
-      ? `<div class="band"><h2>While you are at the house</h2><p style="margin-bottom:var(--space-2)">Deal with these before you drive away.</p>${siteEntries.map((e) => renderCard(e, false)).join("")}</div>`
-      : `<div class="ready-band"><h2>Yes. Nothing is open at the house.</h2><p>${filledCount} of ${answers.length} answers filled. Only office items remain below.</p><button type="button" class="primary" data-switch-tab="checklist">Review the checklist</button></div>`;
-    const officeBlock = officeEntries.length
-      ? `<h2>For the office</h2><p class="muted" style="margin-bottom:var(--space-2)">Paperwork and registration items that do not need a return trip.</p>${officeEntries.map((e) => renderCard(e, true)).join("")}`
-      : "";
-    tabAHtml = `${houseBlock}${officeBlock}`;
-  }
+  const houseBlock = houseCount > 0
+    ? `<div class="band"><p class="can-leave-kicker" style="font-weight:700;margin:0 0 var(--space-1)">Can I leave?</p><h2>Not yet. ${houseCount} ${houseCount === 1 ? "thing" : "things"} to do before you leave.</h2><p style="margin-bottom:var(--space-2)">While you are at the house, deal with these before you drive away.</p>${siteEntries.map((e) => renderCard(e, false)).join("")}</div>`
+    : `<div class="ready-band"><p class="can-leave-kicker" style="font-weight:700;margin:0 0 var(--space-1);color:var(--ok)">Can I leave?</p><h2>Yes. Nothing is open at the house.</h2><p>${openCount === 0 ? `Nothing left open. You can leave. ${filledCount} of ${answers.length} answers filled, each with its evidence.` : `${filledCount} of ${answers.length} answers filled. Only office items remain below.`}</p><button type="button" class="primary" data-switch-tab="checklist">Review the checklist</button></div>`;
+  const officeBlock = officeEntries.length
+    ? `<h2>For the office</h2><p class="muted" style="margin-bottom:var(--space-2)">Paperwork and registration items that do not need a return trip.</p>${officeEntries.map((e) => renderCard(e, true)).join("")}`
+    : "";
+  const tabAHtml = `${houseBlock}${officeBlock}`;
 
   const resetBtn = hasBaseline
     ? `<form method="post" action="/visits/${esc(id)}/reset" style="margin-top:var(--space-2)"><button type="submit">Reset demo visit</button></form>`
