@@ -85,6 +85,7 @@ export type Filled = {
   slotOverrides?: Record<string, string>;
   seenFlags?: (number | string)[];
   date?: string;
+  address?: string;
   stages: Record<string, string>;
   usage: Usage;
 };

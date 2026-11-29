@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { getQuotaStatus } from "../../providers/src/index.ts";
 import { isBrowserState } from "./browser-state.ts";
 import { demoActionsHandler } from "./demo-actions.ts";
+import { locationRoute } from "./location-intake.ts";
 import { openCausesRoute } from "./open-causes.ts";
 import { handleResults } from "./results.ts";
 import { siteRoute } from "./site-route.ts";
@@ -56,7 +57,7 @@ const healthRoute: RouteHandler = async (ctx) => {
 export const PUBLIC_ROUTES: RouteHandler[] = [healthRoute, siteRoute];
 
 /** Workspace routes checked after session auth and before built-in routes. */
-export const WORKSPACE_ROUTES: RouteHandler[] = [demoActionsHandler, handleResults, speechRoute, transcribeRoute, openCausesRoute];
+export const WORKSPACE_ROUTES: RouteHandler[] = [demoActionsHandler, handleResults, speechRoute, transcribeRoute, locationRoute, openCausesRoute];
 
 /** Run registered route handlers until one handles the request. */
 export async function runRoutes(handlers: RouteHandler[], ctx: RouteContext): Promise<boolean> {

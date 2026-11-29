@@ -41,6 +41,7 @@ import {
 import { drawnState, WORDMARK } from "./brand.ts";
 import { applyBrowserState, buildBrowserStateCookie, findVisitDir, isBrowserState, listAvailableVisitDirs, readBrowserStateMap, resolveBaseFilled } from "./browser-state.ts";
 import { beforeYouLeave, dashboardHtml, designHtml, displayItemTitle, homeHtml, isOfficeOnlyItem, isOpen, itemSeriousnessRank, summarize, type VisitRecord } from "./dashboard.ts";
+import { readVisitAddress, renderLocationPanelHtml, renderLocationScript, renderVisitAddressChecklistHtml, renderVisitAddressHeaderHtml, writeVisitAddress } from "./location-intake.ts";
 import { renderQrSvg } from "./qr.ts";
 import { PUBLIC_ROUTES, runRoutes, WORKSPACE_ROUTES, type RouteContext } from "./routes.ts";
 import { getUpstreamUrl, tryProxyToUpstream } from "./upstream-proxy.ts";
@@ -343,6 +344,7 @@ function newVisitPage(): string {
 
   return page("New visit", `<h1>New visit</h1>
 <form id="new-visit-form">
+  ${renderLocationPanelHtml()}
   <div class="panel">
     <div class="step-row"><span class="step-num">1</span><h2>Add the photos from the visit</h2></div>
     <label for="photos" class="drop-zone" id="photo-drop">Drop photos here, or click to add photos</label>
@@ -390,6 +392,7 @@ const photoInput = document.getElementById("photos");
 const thumbsEl = document.getElementById("photo-thumbs");
 const countEl = document.getElementById("photo-count");
 const msgEl = document.getElementById("msg");
+${renderLocationScript()}
 
 function renderThumbs() {
   thumbsEl.innerHTML = "";
@@ -648,6 +651,7 @@ document.getElementById("new-visit-form").addEventListener("submit", async (e) =
     visitId = out.id;
     break;
   }
+  await saveVisitLocation(visitId);
 
   for (let idx = 0; idx < pickedFiles.length; idx++) {
     const file = pickedFiles[idx];
@@ -1249,12 +1253,14 @@ function visitPage(id: string, dir: string, notice = "", req?: IncomingMessage, 
   const photos = existsSync(folder) ? readdirSync(folder).filter((f) => IMAGE.test(f)).sort() : [];
   const hasTranscript = existsSync(join(dir, "transcript.json"));
   const filled = loadVisitFilled(id, dir, req);
+  const visitAddress = readVisitAddress(dir, filled);
   const visitTitle = !checklist.name || checklist.name === "checklist" ? id : checklist.name;
   const modeNote = modeLine();
   const hasBaseline = existsSync(join(dir, "filled.baseline.json")) || isHostedDemo() || isBrowserState();
 
   if (isFilling && !filled) {
     return page(`Visit ${visitTitle}`, `<h1>${esc(visitTitle)}</h1>
+${renderVisitAddressHeaderHtml(visitAddress)}
 <div class="panel" role="status" aria-live="polite">
   <p><strong>Filling your checklist</strong></p>
   <p>Reading ${photos.length} ${photos.length === 1 ? "photo" : "photos"}</p>
@@ -1267,6 +1273,7 @@ function visitPage(id: string, dir: string, notice = "", req?: IncomingMessage, 
   if (!filled) {
     return page(`Visit ${visitTitle}`, `${notice ? `<p class="notice" role="status">${esc(notice)}</p>` : ""}
 <h1>${esc(visitTitle)}</h1>
+${renderVisitAddressHeaderHtml(visitAddress)}
 ${modeNote ? `<p class="note">${esc(modeNote)}</p>` : ""}
 <div class="panel">
   <div class="row">
@@ -1329,6 +1336,7 @@ document.getElementById("transcript").addEventListener("change", (e) => send(e.t
   const headerHtml = `<div class="visit-header">
   <div>
     <h1>${esc(visitTitle)}</h1>
+    ${renderVisitAddressHeaderHtml(visitAddress)}
     <p class="visit-summary" id="visit-counts">${filledCount} of ${answers.length} filled, ${openCount} still open, ${risksCount} ${risksCount === 1 ? "risk" : "risks"}</p>
   </div>
   ${aloudBtn}
@@ -1368,7 +1376,7 @@ document.getElementById("transcript").addEventListener("change", (e) => send(e.t
   </div>
 </details>`;
 
-  const tabBHtml = `${checklistSectionTable(id, dir, checklist, filled, source)}${techDetailsHtml}`;
+  const tabBHtml = `${renderVisitAddressChecklistHtml(visitAddress)}${checklistSectionTable(id, dir, checklist, filled, source)}${techDetailsHtml}`;
 
   const flagItems = filled.flags.map((f, idx) => {
     const isSeen = Boolean(filled.seenFlags?.includes(f.rule) || filled.seenFlags?.includes(idx) || filled.seenFlags?.includes(String(idx)));
@@ -1476,6 +1484,8 @@ async function runFill(dir: string, overrides: Record<string, unknown>, offline:
   const sFlags = seenFlags ?? previous?.seenFlags;
   const date = previous?.date;
   const filled = await fill(rel(dir), { offline: offline || isOffline(), overrides, slotOverrides: sOverrides, seenFlags: sFlags, date });
+  const addr = readVisitAddress(dir, previous);
+  if (addr) filled.address = addr;
   writeFileSync(fPath, JSON.stringify(filled, null, 2));
   return filled;
 }
@@ -1760,6 +1770,8 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
     mkdirSync(join(VISITS, id, "photos"), { recursive: true });
     writeFileSync(join(VISITS, id, "checklist.json"), JSON.stringify(checklist, null, 2));
     if (templateMappingPath) cpSync(templateMappingPath, join(VISITS, id, "checklist.mapping.json"));
+    const initAddress = url.searchParams.get("address");
+    if (initAddress) writeVisitAddress(join(VISITS, id), initAddress);
     return json(res, 201, { id });
   }
   if (path[0] !== "visits" || !path[1]) return send(res, 404, page("Not found", drawnState("not-found", "Nothing at this address.", "The visit may have been renamed.", `<a class="button" href="/visits">All visits</a>`, "h1")));
