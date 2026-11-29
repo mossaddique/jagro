@@ -86,6 +86,7 @@ export type Filled = {
   seenFlags?: (number | string)[];
   date?: string;
   address?: string;
+  location?: { address: string; lat?: number; lng?: number };
   stages: Record<string, string>;
   usage: Usage;
 };

@@ -42,7 +42,16 @@ import {
 import { drawnState, WORDMARK } from "./brand.ts";
 import { applyBrowserState, buildBrowserStateCookie, findVisitDir, isBrowserState, listAvailableVisitDirs, readBrowserStateMap, resolveBaseFilled } from "./browser-state.ts";
 import { beforeYouLeave, dashboardHtml, designHtml, displayItemTitle, homeHtml, isOfficeOnlyItem, isOpen, itemSeriousnessRank, summarize, type VisitRecord } from "./dashboard.ts";
-import { readVisitAddress, renderLocationPanelHtml, renderLocationScript, renderVisitAddressChecklistHtml, renderVisitAddressHeaderHtml, writeVisitAddress } from "./location-intake.ts";
+import {
+  getMapsRuntimeConfig,
+  readVisitLocation,
+  renderLocationPanelHtml,
+  renderLocationScript,
+  renderVisitAddressChecklistHtml,
+  renderVisitAddressHeaderHtml,
+  writeVisitAddress,
+  type MapsRuntimeConfig,
+} from "./location-intake.ts";
 import { renderQrSvg } from "./qr.ts";
 import { PUBLIC_ROUTES, runRoutes, WORKSPACE_ROUTES, type RouteContext } from "./routes.ts";
 import { getUpstreamUrl, tryProxyToUpstream } from "./upstream-proxy.ts";
@@ -336,7 +345,7 @@ function visitsPage(notice = "", req?: IncomingMessage): string {
   return page("Jagro visits", body, "/");
 }
 
-function newVisitPage(): string {
+function newVisitPage(mapsCfg?: MapsRuntimeConfig): string {
   const templates = getAvailableChecklistTemplates();
   const defaultTemplate = templates[0];
   const defaultName = defaultTemplate?.name ?? "Site visit checklist";
@@ -346,7 +355,7 @@ function newVisitPage(): string {
 
   return page("New visit", `<h1>New visit</h1>
 <form id="new-visit-form">
-  ${renderLocationPanelHtml()}
+  ${renderLocationPanelHtml(mapsCfg)}
   <div class="panel">
     <div class="step-row"><span class="step-num">1</span><h2>Add the photos from the visit</h2></div>
     <label for="photos" class="drop-zone" id="photo-drop">Drop photos here, or click to add photos</label>
@@ -395,7 +404,7 @@ const photoInput = document.getElementById("photos");
 const thumbsEl = document.getElementById("photo-thumbs");
 const countEl = document.getElementById("photo-count");
 const msgEl = document.getElementById("msg");
-${renderLocationScript()}
+${renderLocationScript(mapsCfg)}
 
 function renderThumbs() {
   thumbsEl.innerHTML = "";
@@ -1261,7 +1270,7 @@ function humanStageRows(stages: Record<string, string>): string {
     .join("");
 }
 
-function visitPage(id: string, dir: string, notice = "", req?: IncomingMessage, url?: URL): string {
+function visitPage(id: string, dir: string, notice = "", req?: IncomingMessage, url?: URL, mapsCfg?: MapsRuntimeConfig): string {
   if (!notice && lastFillNotice.has(id)) {
     notice = lastFillNotice.get(id)!;
     lastFillNotice.delete(id);
@@ -1273,14 +1282,14 @@ function visitPage(id: string, dir: string, notice = "", req?: IncomingMessage, 
   const photos = existsSync(folder) ? readdirSync(folder).filter((f) => IMAGE.test(f)).sort() : [];
   const hasTranscript = existsSync(join(dir, "transcript.json"));
   const filled = loadVisitFilled(id, dir, req);
-  const visitAddress = readVisitAddress(dir, filled);
+  const visitLocation = readVisitLocation(dir, filled);
   const visitTitle = !checklist.name || checklist.name === "checklist" ? id : checklist.name;
   const modeNote = modeLine();
   const hasBaseline = existsSync(join(dir, "filled.baseline.json")) || isHostedDemo() || isBrowserState();
 
   if (isFilling && !filled) {
     return page(`Visit ${visitTitle}`, `<h1>${esc(visitTitle)}</h1>
-${renderVisitAddressHeaderHtml(visitAddress)}
+${renderVisitAddressHeaderHtml(visitLocation, mapsCfg)}
 <div class="panel" role="status" aria-live="polite">
   <p><strong>Filling your checklist</strong></p>
   <p>Reading ${photos.length} ${photos.length === 1 ? "photo" : "photos"}</p>
@@ -1293,7 +1302,7 @@ ${renderVisitAddressHeaderHtml(visitAddress)}
   if (!filled) {
     return page(`Visit ${visitTitle}`, `${notice ? `<p class="notice" role="status">${esc(notice)}</p>` : ""}
 <h1>${esc(visitTitle)}</h1>
-${renderVisitAddressHeaderHtml(visitAddress)}
+${renderVisitAddressHeaderHtml(visitLocation, mapsCfg)}
 ${modeNote ? `<p class="note">${esc(modeNote)}</p>` : ""}
 <div class="panel">
   <div class="row">
@@ -1356,7 +1365,7 @@ document.getElementById("transcript").addEventListener("change", (e) => send(e.t
   const headerHtml = `<div class="visit-header">
   <div>
     <h1>${esc(visitTitle)}</h1>
-    ${renderVisitAddressHeaderHtml(visitAddress)}
+    ${renderVisitAddressHeaderHtml(visitLocation, mapsCfg)}
     <p class="visit-summary" id="visit-counts">${filledCount} of ${answers.length} filled, ${openCount} still open, ${risksCount} ${risksCount === 1 ? "risk" : "risks"}</p>
   </div>
   ${aloudBtn}
@@ -1396,7 +1405,7 @@ document.getElementById("transcript").addEventListener("change", (e) => send(e.t
   </div>
 </details>`;
 
-  const tabBHtml = `${renderVisitAddressChecklistHtml(visitAddress)}${checklistSectionTable(id, dir, checklist, filled, source)}${techDetailsHtml}`;
+  const tabBHtml = `${renderVisitAddressChecklistHtml(visitLocation)}${checklistSectionTable(id, dir, checklist, filled, source)}${techDetailsHtml}`;
 
   const flagItems = filled.flags.map((f, idx) => {
     const isSeen = Boolean(filled.seenFlags?.includes(f.rule) || filled.seenFlags?.includes(idx) || filled.seenFlags?.includes(String(idx)));
@@ -1504,8 +1513,11 @@ async function runFill(dir: string, overrides: Record<string, unknown>, offline:
   const sFlags = seenFlags ?? previous?.seenFlags;
   const date = previous?.date;
   const filled = await fill(rel(dir), { offline: offline || isOffline(), overrides, slotOverrides: sOverrides, seenFlags: sFlags, date });
-  const addr = readVisitAddress(dir, previous);
-  if (addr) filled.address = addr;
+  const loc = readVisitLocation(dir, previous);
+  if (loc) {
+    filled.address = loc.address;
+    filled.location = loc;
+  }
   writeFileSync(fPath, JSON.stringify(filled, null, 2));
   return filled;
 }
@@ -1580,7 +1592,7 @@ function send(res: ServerResponse, status: number, body: string | Buffer, type =
     "content-type": type,
     "cache-control": "no-store, no-cache, must-revalidate",
     "x-content-type-options": "nosniff",
-    "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:",
+    "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://maps.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self' 'unsafe-inline' https://maps.googleapis.com https://maps.gstatic.com; img-src 'self' data: blob: https://maps.googleapis.com https://maps.gstatic.com https://*.googleapis.com https://*.ggpht.com https://*.google.com; connect-src 'self' https://maps.googleapis.com https://places.googleapis.com https://*.googleapis.com https://maps.gstatic.com; frame-src 'self' https://www.google.com https://maps.google.com; media-src 'self' blob:",
     ...extra,
   }).end(body);
 }
@@ -1742,7 +1754,8 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
     return send(res, 200, page("Jagro visits", homeHtml(visits, noteText, isDemo()), "/"));
   }
   if (method === "GET" && ((path[0] === "new" && path.length === 1) || (path[0] === "visits" && path[1] === "new" && path.length === 2))) {
-    return send(res, 200, newVisitPage());
+    const mapsCfg = await getMapsRuntimeConfig();
+    return send(res, 200, newVisitPage(mapsCfg));
   }
   if (method === "GET" && path[0] === "results" && path.length === 1) return send(res, 200, resultsPage());
   if (method === "GET" && path[0] === "design" && path.length === 1) return send(res, 200, page("Jagro design system", designHtml(readFileSync(join(ROOT, "design", "tokens.css"), "utf8")), "/design"));
@@ -1806,7 +1819,10 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
     try { await deleteVisitFromClickHouse(id); } catch {}
     return json(res, 200, { deleted: id });
   }
-  if (method === "GET" && path.length === 2) return send(res, 200, visitPage(id, dir, url.searchParams.get("notice") ?? "", req, url));
+  if (method === "GET" && path.length === 2) {
+    const mapsCfg = await getMapsRuntimeConfig();
+    return send(res, 200, visitPage(id, dir, url.searchParams.get("notice") ?? "", req, url, mapsCfg));
+  }
   if (method === "GET" && path.length === 3 && path[2] === "slots") {
     const uploadLink = url.searchParams.get("upload_link");
     const uploadSlot = url.searchParams.get("upload_slot");
