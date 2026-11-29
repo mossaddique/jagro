@@ -1,4 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { handleResults } from "./results.ts";
+import { speechRoute } from "./speech-route.ts";
 
 export interface RouteContext {
   req: IncomingMessage;
@@ -22,13 +24,11 @@ export interface RouteContext {
 
 export type RouteHandler = (ctx: RouteContext) => Promise<boolean> | boolean;
 
-import { handleResults } from "./results.ts";
-
 /** Unauthenticated routes checked before session auth (for example one-time upload links). */
 export const PUBLIC_ROUTES: RouteHandler[] = [];
 
 /** Workspace routes checked after session auth and before built-in routes. */
-export const WORKSPACE_ROUTES: RouteHandler[] = [handleResults];
+export const WORKSPACE_ROUTES: RouteHandler[] = [handleResults, speechRoute];
 
 /** Run registered route handlers until one handles the request. */
 export async function runRoutes(handlers: RouteHandler[], ctx: RouteContext): Promise<boolean> {

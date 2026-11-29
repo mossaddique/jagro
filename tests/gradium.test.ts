@@ -3,7 +3,8 @@
  * Verifies status checking, request format, response caching, and spoken summaries.
  */
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingHttpHeaders } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,6 +12,7 @@ import { after, before, test } from "node:test";
 import type { Filled } from "../packages/pipeline/src/types.ts";
 import {
   beforeYouLeaveSpeech,
+  findCachedSpeech,
   gradiumStatus,
   synthesizeSpeech,
 } from "../packages/providers/src/gradium.ts";
@@ -135,6 +137,35 @@ test("WAV bytes are cached on disk and second call makes 0 HTTP requests", async
   assert.equal(getUsage().cache_hits, usageBefore + 1);
 });
 
+test("findCachedSpeech returns .wav bytes at 0 HTTP requests when GRADIUM_API_KEY is unset", () => {
+  const savedKey = process.env.GRADIUM_API_KEY;
+  try {
+    process.env.GRADIUM_API_KEY = "";
+    recordedRequests.length = 0;
+
+    const text = "Checking cached speech replay without network.";
+    const voiceId = "test-voice-id-67890";
+    const model = "default";
+    const hash = createHash("sha256").update(text).update(voiceId).update(model).digest("hex");
+
+    const customCacheDir = join(tempDir, "direct-cache-test");
+    mkdirSync(customCacheDir, { recursive: true });
+    const wavFile = join(customCacheDir, `${hash}.wav`);
+    writeFileSync(wavFile, dummyWavBytes);
+
+    const hit = findCachedSpeech(text, voiceId, customCacheDir);
+    assert.ok(hit !== null);
+    assert.deepEqual(hit, dummyWavBytes);
+    assert.equal(recordedRequests.length, 0);
+
+    const miss = findCachedSpeech("Text that does not exist in cache anywhere.", voiceId, customCacheDir);
+    assert.equal(miss, null);
+    assert.equal(recordedRequests.length, 0);
+  } finally {
+    process.env.GRADIUM_API_KEY = savedKey;
+  }
+});
+
 test("beforeYouLeaveSpeech covers open vs complete visits cleanly", () => {
   const completeVisit: Filled = {
     visit: "v-complete",
@@ -153,9 +184,10 @@ test("beforeYouLeaveSpeech covers open vs complete visits cleanly", () => {
   };
 
   const completeText = beforeYouLeaveSpeech(completeVisit);
-  assert.equal(completeText, "Nothing left open. You can leave.");
+  assert.equal(completeText, "Nothing is left open. This visit is ready to plan.");
 
-  const completeWithFlag: Filled = {
+  // If a high flag has been marked seen, it is no longer remaining and visit is ready to plan
+  const completeWithSeenFlag: Filled = {
     ...completeVisit,
     flags: [
       {
@@ -166,10 +198,10 @@ test("beforeYouLeaveSpeech covers open vs complete visits cleanly", () => {
         rule: "asbestos-roof",
       },
     ],
+    seenFlags: ["asbestos-roof"],
   };
-  const flagText = beforeYouLeaveSpeech(completeWithFlag);
-  assert.ok(flagText.endsWith("Nothing left open. You can leave."));
-  assert.ok(flagText.includes("Risk flag: The roof looks like corrugated fibre cement, which may contain asbestos."));
+  const seenFlagText = beforeYouLeaveSpeech(completeWithSeenFlag);
+  assert.equal(seenFlagText, "Nothing is left open. This visit is ready to plan.");
 
   const openVisit: Filled = {
     visit: "v-open",
@@ -204,6 +236,13 @@ test("beforeYouLeaveSpeech covers open vs complete visits cleanly", () => {
         value: null,
         evidence: [],
       },
+      listed_building: {
+        title: "Is the building listed (heritage protection)?",
+        type: "Radio",
+        status: "missing",
+        value: null,
+        evidence: [],
+      },
       sign: {
         title: "Signature",
         type: "Signature",
@@ -212,7 +251,7 @@ test("beforeYouLeaveSpeech covers open vs complete visits cleanly", () => {
         evidence: [],
       },
     },
-    order: ["meter_photo", "scaffolding", "roof_type", "main_fuse", "sign"],
+    order: ["meter_photo", "scaffolding", "roof_type", "main_fuse", "listed_building", "sign"],
     flags: [
       {
         level: "high",
@@ -228,11 +267,24 @@ test("beforeYouLeaveSpeech covers open vs complete visits cleanly", () => {
   };
 
   const openText = beforeYouLeaveSpeech(openVisit);
-  assert.ok(!openText.endsWith("Nothing left open. You can leave."));
-  assert.ok(openText.includes("Risk flag: Old meter cabinet with screw fuses."));
-  assert.ok(openText.includes("4 things to capture before leaving:"));
+  assert.notEqual(openText, "Nothing is left open. This visit is ready to plan.");
+  // Starts with open count (5 open items + 1 high flag = 6 things)
+  assert.match(openText, /^\d+ things are still open before you leave\./);
+  assert.ok(openText.startsWith("6 things are still open before you leave."));
+  // Includes high flags
+  assert.ok(openText.includes("High flag: Old meter cabinet with screw fuses."));
   assert.ok(openText.includes("Photo: take Meter cabinet photos. Need clear photo of meter board."));
   assert.ok(openText.includes("Ask: Can scaffolding be put up?"));
   assert.ok(openText.includes("Check Roof tile type: the sources disagree."));
   assert.ok(openText.includes("Check Main fuse: the reading is unsure."));
+  assert.ok(openText.includes("Ask: Is the building listed (heritage protection)?"));
+  // High flag/safety and conflict items come before administrative items
+  const meterPhotoIndex = openText.indexOf("Photo: take Meter cabinet photos.");
+  const conflictIndex = openText.indexOf("Check Roof tile type: the sources disagree.");
+  const adminIndex = openText.indexOf("Ask: Is the building listed (heritage protection)?");
+  assert.ok(meterPhotoIndex !== -1 && conflictIndex !== -1 && adminIndex !== -1);
+  assert.ok(meterPhotoIndex < adminIndex, "High/safety item must be placed before administrative item");
+  assert.ok(conflictIndex < adminIndex, "Conflict item must be placed before administrative item");
+  // Closes with top priority item label
+  assert.ok(openText.endsWith("Start with this: Meter cabinet photos."));
 });

@@ -1,12 +1,14 @@
 /** Unit tests for the web workspace and dashboard. Run with `npm test`. */
 import assert from "node:assert/strict";
-import { cpSync, existsSync, readFileSync, rmSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
 import { test } from "node:test";
 import { loadConfig } from "../packages/pipeline/src/fill.ts";
 import { reconcile } from "../packages/pipeline/src/reconcile.ts";
 import type { Checklist, Filled, Visit } from "../packages/pipeline/src/types.ts";
+import { beforeYouLeaveSpeech } from "../packages/providers/src/gradium.ts";
 import { summarize, type VisitRecord } from "../packages/web/src/dashboard.ts";
 import { handle } from "../packages/web/src/server.ts";
 
@@ -357,6 +359,40 @@ test("Gradium /visits/:id/aloud returns audio/wav when configured and refuses of
         const countBefore = ttsRequests.length;
         const demoRes = await fetch(`${baseUrl}/visits/example/aloud`, { method: "POST" });
         assert.equal(demoRes.status, 403);
+        assert.equal(ttsRequests.length, countBefore);
+      },
+    );
+
+    // Hosted demo with empty Gradium key serves cached replay with 0 API calls and x-jagro-cache: hit
+    await withEnv(
+      {
+        GEMINI_API_KEY: "",
+        GRADIUM_API_KEY: "",
+        GRADIUM_BASE_URL: `http://127.0.0.1:${gradiumPort}`,
+        JAGRO_HOSTED: "1",
+        JAGRO_HOSTED_DEMO: "1",
+        JAGRO_OFFLINE: "",
+        JAGRO_DEMO: "",
+      },
+      async () => {
+        const fPath = join(visitDir, "filled.json");
+        const filled = JSON.parse(readFileSync(fPath, "utf8")) as Filled;
+        const text = beforeYouLeaveSpeech(filled);
+        const cacheDir = join(visitDir, ".cache", "gradium");
+        mkdirSync(cacheDir, { recursive: true });
+        const voiceId = "YTpq7expH9539ERJ";
+        const model = "default";
+        const hash = createHash("sha256").update(text).update(voiceId).update(model).digest("hex");
+        const cachedWav = Buffer.from("RIFFcachedHostedDemoWavData999");
+        writeFileSync(join(cacheDir, `${hash}.wav`), cachedWav);
+
+        const countBefore = ttsRequests.length;
+        const replayRes = await fetch(`${baseUrl}/visits/${visitId}/aloud`, { method: "POST" });
+        assert.equal(replayRes.status, 200);
+        assert.equal(replayRes.headers.get("content-type"), "audio/wav");
+        assert.equal(replayRes.headers.get("x-jagro-cache"), "hit");
+        const bodyBuf = Buffer.from(await replayRes.arrayBuffer());
+        assert.deepEqual(bodyBuf, cachedWav);
         assert.equal(ttsRequests.length, countBefore);
       },
     );
