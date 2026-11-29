@@ -1,14 +1,41 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadConfig } from "../../pipeline/src/fill.ts";
 import { flag } from "../../pipeline/src/flags.ts";
 import { reconcile } from "../../pipeline/src/reconcile.ts";
-import { readTemplateMapping } from "../../pipeline/src/stages.ts";
+import { applyVerifyChecks, readTemplateMapping } from "../../pipeline/src/stages.ts";
 import type { Filled } from "../../pipeline/src/types.ts";
 import { loadVisit } from "../../pipeline/src/visit.ts";
 import { logLedgerEvent, learnMapping } from "../../pipeline/src/ledger.ts";
+import { clickhouseStatus, ensureClickHouseTables, saveVisitToClickHouse } from "../../providers/src/index.ts";
 import { buildBrowserStateCookie, findVisitDir, isBrowserState, readBrowserStateMap, resolveBaseFilled } from "./browser-state.ts";
 import type { RouteContext } from "./routes.ts";
+
+function sanitizeTab(raw: string | null): string {
+  return raw === "checklist" || raw === "risks" || raw === "open" ? raw : "open";
+}
+
+async function syncResetOrCorrection(visitId: string, dir: string, filled: Filled, ctx: RouteContext): Promise<void> {
+  if (ctx.isOffline || ctx.isDemo || ctx.isHostedDemo || isBrowserState() || !clickhouseStatus().ok) return;
+  if (process.env.NODE_TEST_CONTEXT && !/(127\.0\.0\.1|localhost)/.test(process.env.CLICKHOUSE_URL || "")) return;
+  try {
+    let visitDate = filled.date;
+    if (!visitDate) {
+      try { visitDate = statSync(join(dir, "checklist.json")).mtime.toISOString().slice(0, 10); } catch {}
+    }
+    await ensureClickHouseTables();
+    await saveVisitToClickHouse(visitId, visitDate ?? new Date().toISOString().slice(0, 10), filled);
+  } catch {}
+}
+
+function applyVerifiedIfPresent(dir: string, items: Filled["items"]): void {
+  const verifiedPath = join(dir, "verified.json");
+  if (!existsSync(verifiedPath)) return;
+  try {
+    const saved = JSON.parse(readFileSync(verifiedPath, "utf8")) as { checks?: { item: string; verdict: string; reason: string }[] };
+    applyVerifyChecks(items, saved.checks ?? []);
+  } catch {}
+}
 
 /**
  * Interactive hosted demo handlers (Track A + browser-state mode):
@@ -46,9 +73,19 @@ export async function demoActionsHandler(ctx: RouteContext): Promise<boolean> {
 
     const baselinePath = join(dir, "filled.baseline.json");
     const filledPath = join(dir, "filled.json");
+    const seedPhotosDir = process.env.JAGRO_SEED_DIR ? join(process.env.JAGRO_SEED_DIR, visitId, "photos") : "";
+    if (seedPhotosDir && existsSync(seedPhotosDir) && existsSync(join(dir, "photos"))) {
+      const allowedFiles = new Set(readdirSync(seedPhotosDir));
+      for (const file of readdirSync(join(dir, "photos"))) {
+        if (!allowedFiles.has(file)) rmSync(join(dir, "photos", file), { force: true });
+      }
+    }
     if (existsSync(baselinePath)) {
       const baselineContent = readFileSync(baselinePath, "utf8");
       writeFileSync(filledPath, baselineContent);
+      try {
+        await syncResetOrCorrection(visitId, dir, JSON.parse(baselineContent) as Filled, ctx);
+      } catch {}
       redirect(res, `/visits/${encodeURIComponent(visitId)}?notice=${encodeURIComponent("Visit reset to baseline.")}`);
       return true;
     }
@@ -60,6 +97,7 @@ export async function demoActionsHandler(ctx: RouteContext): Promise<boolean> {
       const { mapping, rules } = loadConfig();
       const template = readTemplateMapping(dir);
       const { items, order, facts } = reconcile(visit, mapping, {}, template, filled.slotOverrides);
+      applyVerifiedIfPresent(dir, items);
       const flags = flag(rules, { facts, photos: visit.photos, items });
       const resetFilled: Filled = {
         ...filled,
@@ -70,6 +108,7 @@ export async function demoActionsHandler(ctx: RouteContext): Promise<boolean> {
         seenFlags: [],
       };
       writeFileSync(filledPath, JSON.stringify(resetFilled, null, 2));
+      await syncResetOrCorrection(visitId, dir, resetFilled, ctx);
       redirect(res, `/visits/${encodeURIComponent(visitId)}?notice=${encodeURIComponent("Visit reset.")}`);
       return true;
     }
@@ -99,6 +138,7 @@ export async function demoActionsHandler(ctx: RouteContext): Promise<boolean> {
       return true;
     }
     const form = new URLSearchParams((await readBody(req)).toString("utf8"));
+    const tab = form.has("tab") ? sanitizeTab(form.get("tab")) : "";
     const item = form.get("item") ?? "";
     if (!item || !(item in previous.items)) {
       redirect(res, `/visits/${encodeURIComponent(visitId)}?notice=${encodeURIComponent("That item is not in this checklist. Nothing was changed.")}`);
@@ -118,8 +158,11 @@ export async function demoActionsHandler(ctx: RouteContext): Promise<boolean> {
         ...cur,
         overrides: { ...(cur.overrides ?? {}), [item]: value },
       };
+      const dest = tab
+        ? `/visits/${encodeURIComponent(visitId)}?tab=${tab}#${encodeURIComponent(item)}`
+        : `/visits/${encodeURIComponent(visitId)}#${encodeURIComponent(item)}`;
       send(res, 303, "", "text/plain", {
-        location: `/visits/${encodeURIComponent(visitId)}#${encodeURIComponent(item)}`,
+        location: dest,
         "set-cookie": buildBrowserStateCookie(map),
       });
       return true;
@@ -155,6 +198,7 @@ export async function demoActionsHandler(ctx: RouteContext): Promise<boolean> {
     const { mapping, rules } = loadConfig();
     const template = readTemplateMapping(dir);
     const { items, order, facts } = reconcile(visit, mapping, overrides, template, previous.slotOverrides);
+    applyVerifiedIfPresent(dir, items);
     const flags = flag(rules, { facts, photos: visit.photos, items });
 
     const updated: Filled = {
@@ -165,7 +209,11 @@ export async function demoActionsHandler(ctx: RouteContext): Promise<boolean> {
       overrides,
     };
     writeFileSync(filledPath, JSON.stringify(updated, null, 2));
-    redirect(res, `/visits/${encodeURIComponent(visitId)}#${encodeURIComponent(item)}`);
+    await syncResetOrCorrection(visitId, dir, updated, ctx);
+    const dest = tab
+      ? `/visits/${encodeURIComponent(visitId)}?tab=${tab}#${encodeURIComponent(item)}`
+      : `/visits/${encodeURIComponent(visitId)}#${encodeURIComponent(item)}`;
+    redirect(res, dest);
     return true;
   }
 

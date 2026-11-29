@@ -15,8 +15,8 @@ export function renderResults(root: string, pageFn: (title: string, body: string
   const repPath = join(root, "evals", "report.json");
   if (!existsSync(repPath)) {
     return pageFn(
-      "Evaluation results",
-      `<h1>Evaluation results</h1><p class="muted">Scored against ground-truth visits in <code>evals/visits</code>.</p><p class="notice">No evaluation report yet. Run <code>make eval</code> to score the pipeline against the test visits.</p>`,
+      "How we test",
+      `<h1>How we test</h1><p class="muted">Scored against ground-truth visits in <code>evals/visits</code>.</p><p class="notice">No evaluation report yet. Run <code>make eval</code> to score the pipeline against the test visits.</p>`,
       "/results"
     );
   }
@@ -26,8 +26,8 @@ export function renderResults(root: string, pageFn: (title: string, body: string
     report = JSON.parse(readFileSync(repPath, "utf8")) as ScoreReport;
   } catch {
     return pageFn(
-      "Evaluation results",
-      `<h1>Evaluation results</h1><p class="notice">Could not parse evals/report.json.</p>`,
+      "How we test",
+      `<h1>How we test</h1><p class="notice">Could not parse evals/report.json.</p>`,
       "/results"
     );
   }
@@ -98,17 +98,17 @@ export function renderResults(root: string, pageFn: (title: string, body: string
     : `<p class="muted">No answer-key edits recorded.</p>`;
 
   return pageFn(
-    "Evaluation results",
-    `<h1>Evaluation results</h1>
+    "How we test",
+    `<h1>How we test</h1>
 <p class="muted">Scored against test visits in <code>evals/visits</code>. Accuracies are reported strictly by cohort without blending synthetic offline tests with live model pipelines.</p>
 
 <h2>Code stages (e01-e06)</h2>
-<p class="muted">6 visits, 40 items. 0 model calls; deterministic Reconcile &amp; Flag verification.</p>
+<p class="muted">6 visits, 40 items. 0 model calls; deterministic matching and risk checks.</p>
 <div class="tiles">${codeTiles}</div>
 <p class="note">${code?.flags_extra ?? 0} extra high flags. ${code?.filled_without_evidence ?? 0} filled without evidence. ${code?.model_calls ?? 0} outside model calls across ${code?.visits ?? 6} test visits.</p>
 
 <h2>Live Gemini models (e07-e18)</h2>
-<p class="muted">12 visits, 57 items total (3 to 7 items each). Full live Perceive+Listen+Reconcile+Verify+Flag pipeline.</p>
+<p class="muted">12 visits, 57 items total (3 to 7 items each). Full live photo, conversation, and evidence-check pipeline.</p>
 <div class="tiles">${liveTiles}</div>
 <p class="note">${live?.flags_extra ?? 0} extra high flags. ${live?.filled_without_evidence ?? 0} filled without evidence. ${live?.model_calls ?? 26} outside model calls recorded across ${live?.visits ?? 12} live test visits (0 outside calls in offline replay).</p>
 
@@ -132,7 +132,7 @@ ${editsTable}`,
 }
 
 export function handleResults(ctx: RouteContext): boolean {
-  if (ctx.method === "GET" && ctx.path[0] === "results" && ctx.path.length === 1) {
+  if (ctx.method === "GET" && (ctx.path[0] === "results" || ctx.path[0] === "how-we-test") && ctx.path.length === 1) {
     const html = renderResults(ctx.root, ctx.page);
     ctx.send(ctx.res, 200, html);
     return true;

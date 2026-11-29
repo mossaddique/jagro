@@ -27,9 +27,7 @@ export async function siteRoute(ctx: RouteContext): Promise<boolean> {
     const htmlPath = join(siteDir, "index.html");
     if (!existsSync(htmlPath)) return false;
     const raw = readFileSync(htmlPath, "utf8");
-    const withBase = raw.includes("<base ") ? raw : raw.replace("<head>", '<head>\n<base href="/site/">');
-    const html = withBase.replace(/href="#/g, `href="${ctx.url.pathname}#`);
-    ctx.send(ctx.res, 200, html, "text/html; charset=utf-8");
+    ctx.send(ctx.res, 200, raw, "text/html; charset=utf-8");
     return true;
   }
 
@@ -59,7 +57,7 @@ export async function siteRoute(ctx: RouteContext): Promise<boolean> {
 
   if (ctx.path.length === 3 && ctx.path[1] === "screens") {
     const name = safeFile(ctx.path[2]);
-    const candidates = [join(ctx.root, "docs", "screens", name), join(siteDir, "screens", name)];
+    const candidates = [join(siteDir, "screens", name), join(ctx.root, "docs", "screens", name)];
     const hit = candidates.find((p) => existsSync(p));
     if (hit) {
       const ext = name.split(".").pop()!.toLowerCase();

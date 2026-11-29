@@ -1,14 +1,16 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, basename, extname } from "node:path";
-import { getSessionSecret, verifySession, signSession, vonageSmsStatus, sendSms } from "../../providers/src/index.ts";
-import { isBrowserState } from "./browser-state.ts";
+import { getSessionSecret, verifySession, signSession, vonageSmsStatus, sendSms, clickhouseStatus, saveVisitToClickHouse } from "../../providers/src/index.ts";
+import { isBrowserState, findVisitDir } from "./browser-state.ts";
 import { PUBLIC_ROUTES, WORKSPACE_ROUTES, type RouteContext } from "./routes.ts";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { loadConfig } from "../../pipeline/src/fill.ts";
 import { loadVisit } from "../../pipeline/src/visit.ts";
 import { reconcile } from "../../pipeline/src/reconcile.ts";
 import { flag } from "../../pipeline/src/flags.ts";
-import { readTemplateMapping, perceive, verify } from "../../pipeline/src/stages.ts";
+import { readTemplateMapping, perceive, verify, applyVerifyChecks } from "../../pipeline/src/stages.ts";
+import { WORDMARK, drawnState } from "./brand.ts";
+import type { FilledItem } from "../../pipeline/src/types.ts";
 
 export type UploadTokenPayload = {
   visitId: string;
@@ -148,10 +150,14 @@ const parseMultipartFormData = (body: Buffer, boundary: string): { filename?: st
 };
 
 function pageUpload(title: string, body: string, root: string): string {
-  const tokens = readFileSync(join(root, "design", "tokens.css"), "utf8");
+  const tokens = readFileSync(join(root, "design", "tokens.css"), "utf8").replace(/url\("fonts\//g, 'url("/design/fonts/');
   const components = readFileSync(join(root, "design", "components.css"), "utf8");
+  const outfit = process.env.JAGRO_TYPE === "outfit" && existsSync(join(root, "design", "fonts", "outfit-variable.woff2"));
   const safe = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${safe(title)}</title><style>\n${tokens}\n${components}\n</style></head><body><main style="max-width:42rem;margin:0 auto;padding:1.5rem 1rem">${body}</main></body></html>`;
+  return `<!doctype html><html lang="en"${outfit ? ' data-type="outfit"' : ""}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${safe(title)}</title><link rel="icon" href="/favicon.svg" type="image/svg+xml"><style>
+${tokens}
+${components}
+</style></head><body><header><div><span class="brand" aria-label="Jagro">${WORDMARK}</span></div></header><main>${body}<footer>Jagro flags what should be looked at. A qualified person decides.</footer></main></body></html>`;
 }
 
 function externalOrigin(ctx: RouteContext): string {
@@ -185,10 +191,35 @@ PUBLIC_ROUTES.push(async (ctx) => {
   const payload = resolved.payload;
   
   if (ctx.method === "GET") {
-    const html = htmlPage("Upload Photo", `<h1>Upload missing photo</h1><p class="muted">Please upload the missing photo for slot <strong>${safeHtml(payload.slotId)}</strong>.</p>
+    let slotName = payload.slotId;
+    try {
+      const dir = findVisitDir(payload.visitId, ctx.root, ctx.visitsDir) ?? join(ctx.visitsDir, payload.visitId);
+      const chkPath = join(dir, "checklist.json");
+      if (existsSync(chkPath)) {
+        const checklist = JSON.parse(readFileSync(chkPath, "utf8"));
+        const [itemId, partId] = payload.slotId.split(":");
+        for (const b of checklist.blocks ?? []) {
+          for (const s of b.segments ?? []) {
+            for (const i of s.items ?? []) {
+              if (i.id === itemId) {
+                const p = (i.parts ?? []).find((x: any) => x.id === partId);
+                if (p) {
+                  const partName = p.label?.value ?? p.label ?? p.title ?? p.text ?? p.id;
+                  slotName = `${i.title}: ${partName}`;
+                } else if (i.title) {
+                  slotName = i.title;
+                }
+              }
+            }
+          }
+        }
+      }
+    } catch (e) {}
+
+    const html = htmlPage("Upload Photo", `<h1>Upload missing photo</h1><p class="muted">Please upload the missing photo for <strong>${safeHtml(slotName)}</strong>.</p>
 <form class="panel" method="post" enctype="multipart/form-data">
 <div style="margin-bottom:1rem;"><input type="file" name="photo" accept="image/jpeg,image/png,image/webp,image/heic" required></div>
-<button type="submit">Upload Photo</button>
+<button class="primary" type="submit">Upload photo</button>
 </form>`);
     ctx.send(ctx.res, 200, html);
     return true;
@@ -232,7 +263,7 @@ PUBLIC_ROUTES.push(async (ctx) => {
       return true;
     }
     
-    const dir = join(ctx.visitsDir, payload.visitId);
+    const dir = findVisitDir(payload.visitId, ctx.root, ctx.visitsDir) ?? join(ctx.visitsDir, payload.visitId);
     const photosDir = join(dir, "photos");
     mkdirSync(photosDir, { recursive: true });
     const existing = readdirSync(photosDir).filter((f) => /\.(jpe?g|png|webp|heic)$/i.test(f));
@@ -261,6 +292,14 @@ PUBLIC_ROUTES.push(async (ctx) => {
           const template = readTemplateMapping(dir);
           const { items, order, facts } = reconcile(visit, mapping, previous.overrides || {}, template, slotOverrides);
           
+          const verifiedPath = join(dir, "verified.json");
+          if (existsSync(verifiedPath)) {
+            try {
+              const saved = JSON.parse(readFileSync(verifiedPath, "utf8"));
+              applyVerifyChecks(items, saved.checks ?? []);
+            } catch {}
+          }
+
           const affectedItems: Record<string, FilledItem> = {};
           for (const [itemId, item] of Object.entries(items)) {
             if (item.slots && Object.values(item.slots).some((arr: any) => arr.includes(safeName))) {
@@ -278,17 +317,35 @@ PUBLIC_ROUTES.push(async (ctx) => {
           const { mapping, rules } = loadConfig();
           const template = readTemplateMapping(dir);
           const { items, order, facts } = reconcile(visit, mapping, previous.overrides || {}, template, slotOverrides);
+          
+          const verifiedPath = join(dir, "verified.json");
+          if (existsSync(verifiedPath)) {
+            try {
+              const saved = JSON.parse(readFileSync(verifiedPath, "utf8"));
+              applyVerifyChecks(items, saved.checks ?? []);
+            } catch {}
+          }
+
           const flags = flag(rules, { facts, photos: visit.photos, items: items as any });
           updated = { ...previous, items, order, flags, slotOverrides };
         }
         
+        updated.date = updated.date ?? new Date().toISOString().slice(0, 10);
         writeFileSync(fPath, JSON.stringify(updated, null, 2));
+
+        if (clickhouseStatus().ok && !ctx.isOffline && !ctx.isDemo && !(process.env.NODE_TEST_CONTEXT && !/(127\.0\.0\.1|localhost)/.test(process.env.CLICKHOUSE_URL || ""))) {
+          try {
+            await saveVisitToClickHouse(payload.visitId, updated.date, updated);
+          } catch (e) {
+            console.error("Failed to sync to ClickHouse", e);
+          }
+        }
       }
     } catch (e) {
       console.error("Targeted perceive+verify failed", e);
     }
     
-    ctx.send(ctx.res, 200, htmlPage("Upload successful", "<h1>Upload successful</h1><p>Thank you. Your photo has been securely uploaded and attached to the visit.</p>"));
+    ctx.send(ctx.res, 200, htmlPage("Upload successful", drawnState("nothing-open", "Thank you. Your photo was added to the visit. You can close this page.", "")));
     return true;
   }
   
@@ -313,7 +370,7 @@ WORKSPACE_ROUTES.push(async (ctx) => {
       ? signSession(payload, getSessionSecret())
       : createShortUploadToken(ctx.dataDir, payload);
     const relLink = `/u/${token}`;
-    ctx.redirect(ctx.res, `/visits/${encodeURIComponent(visitId)}/slots?upload_link=${encodeURIComponent(relLink)}`);
+    ctx.redirect(ctx.res, `/visits/${encodeURIComponent(visitId)}?tab=open&upload_slot=${encodeURIComponent(slotId)}&upload_link=${encodeURIComponent(relLink)}`);
     return true;
   }
   if (ctx.method === "POST" && ctx.path[0] === "visits" && ctx.path[2] === "slots" && ctx.path[4] === "sms") {
@@ -331,7 +388,7 @@ WORKSPACE_ROUTES.push(async (ctx) => {
     } catch (e) {}
     
     if (!phone) {
-      ctx.redirect(ctx.res, `/visits/${encodeURIComponent(visitId)}/slots?notice=Provide a phone number`);
+      ctx.redirect(ctx.res, `/visits/${encodeURIComponent(visitId)}?tab=open&upload_slot=${encodeURIComponent(slotId)}&notice=Provide a phone number`);
       return true;
     }
     
@@ -346,9 +403,9 @@ WORKSPACE_ROUTES.push(async (ctx) => {
     
     try {
       await sendSms(phone, `Jagro: Please upload the missing photo for ${slotId}. Click here: ${link}`);
-      ctx.redirect(ctx.res, `/visits/${encodeURIComponent(visitId)}/slots?notice=SMS sent successfully`);
+      ctx.redirect(ctx.res, `/visits/${encodeURIComponent(visitId)}?tab=open&upload_slot=${encodeURIComponent(slotId)}&notice=SMS sent successfully`);
     } catch (e) {
-      ctx.redirect(ctx.res, `/visits/${encodeURIComponent(visitId)}/slots?notice=${encodeURIComponent(`Failed to send SMS: ${(e as Error).message}`)}`);
+      ctx.redirect(ctx.res, `/visits/${encodeURIComponent(visitId)}?tab=open&upload_slot=${encodeURIComponent(slotId)}&notice=${encodeURIComponent(`Failed to send SMS: ${(e as Error).message}`)}`);
     }
     return true;
   }

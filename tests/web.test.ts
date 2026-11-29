@@ -78,7 +78,7 @@ test("/results page renders evaluation report with split cohorts and no blended 
     const body = await res.text();
 
     // Truth Rule 1: Split cohorts rendered, NO blended accuracy on /results
-    assert.match(body, /<h1>Evaluation results<\/h1>/);
+    assert.match(body, /<h1>How we test<\/h1>/);
     assert.match(body, /Code stages \(e01-e06\)/);
     assert.match(body, /Live Gemini models \(e07-e18\)/);
     assert.doesNotMatch(body, /96 of 97/);
@@ -317,7 +317,7 @@ test("Gradium /visits/:id/aloud returns audio/wav when configured and refuses of
         assert.equal(pageRes.status, 200);
         const pageHtml = await pageRes.text();
         assert.match(pageHtml, /id="read-aloud"/);
-        assert.match(pageHtml, /Read before-you-leave list aloud/);
+        assert.match(pageHtml, /Read aloud/);
         assert.match(pageHtml, /<audio id="aloud-player" hidden><\/audio>/);
         assert.match(pageHtml, new RegExp(`/visits/${visitId}/aloud`));
 
@@ -776,7 +776,7 @@ test("Nothing left open. Ready to plan. state rendered when 0 open non-signature
   };
 
   const html = beforeYouLeave(filled);
-  assert.match(html, /Nothing left open\. Ready to plan\./);
+  assert.match(html, /Nothing left open\. You can leave\./);
   assert.equal(html.includes("Not yet."), false);
 });
 
@@ -1063,14 +1063,15 @@ test("/site serves marketing page and static assets under one host", async () =>
     const siteRes = await fetch(`${baseUrl}/site`);
     assert.equal(siteRes.status, 200);
     const html = await siteRes.text();
-    assert.match(html, /<base href="\/site\/">/);
+    assert.match(html, /href="\/site\/tokens\.css"/);
+    assert.match(html, /Open the live app/);
     assert.match(html, /Don't leave anything open\./);
 
     const cssRes = await fetch(`${baseUrl}/site/tokens.css`);
     assert.equal(cssRes.status, 200);
     assert.match(cssRes.headers.get("content-type") ?? "", /text\/css/);
 
-    const screenRes = await fetch(`${baseUrl}/site/screens/overview-1280.png`);
+    const screenRes = await fetch(`${baseUrl}/site/screens/tab-a-1280.png`);
     assert.equal(screenRes.status, 200);
     assert.match(screenRes.headers.get("content-type") ?? "", /image\/png/);
   } finally {
@@ -1196,12 +1197,20 @@ test("unified open count matches between summarize, /visits, and /visits/:id", a
 
     await withEnv({ JAGRO_DEMO: "", JAGRO_BROWSER_STATE: "", JAGRO_HOSTED: "", JAGRO_OFFLINE: "1" }, async () => {
       const visitsHtml = await (await fetch(`${baseUrl}/visits`)).text();
-      assert.match(visitsHtml, new RegExp(`>${visitId}</a></th><td>1 filled, 1 open, 1 signature, 0 flags`));
+      assert.match(visitsHtml, new RegExp(`href="/visits/${visitId}"[\\s\\S]*?1 of 3 filled, 1 still open, 0 risks`));
+      assert.doesNotMatch(visitsHtml, /Design system<\/a>/);
+
+      const newHtml = await (await fetch(`${baseUrl}/new`)).text();
+      const visibleNew = newHtml.replace(/<(script|style)[\s\S]*?<\/\1>/gi, "").replace(/accept="[^"]*"/g, "");
+      assert.equal(/JSON/i.test(visibleNew), false, "New visit page must not show the word JSON");
 
       const visitHtml = await (await fetch(`${baseUrl}/visits/${visitId}`)).text();
-      assert.match(visitHtml, /Not yet\. 1 thing is still open\./);
-      const needsSection = visitHtml.slice(visitHtml.indexOf("Needs your attention"), visitHtml.indexOf("The whole checklist"));
-      assert.doesNotMatch(needsSection, /More information/);
+      assert.match(visitHtml, /1 of 3 filled, 1 still open, 0 risks/);
+      const openPanel = visitHtml.slice(visitHtml.indexOf('id="tab-open"'), visitHtml.indexOf('id="tab-checklist"'));
+      assert.doesNotMatch(openPanel, /More information/);
+      for (const banned of ["How this was produced", "file not kept", "Transcript phrase to learn", "Replace the transcript (JSON)", "re-perceiving"]) {
+        assert.equal(visitHtml.includes(banned), false, `Visit page must not contain "${banned}"`);
+      }
     });
   } finally {
     server.close();

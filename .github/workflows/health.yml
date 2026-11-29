@@ -53,33 +53,44 @@ jobs:
               assert.equal(json.daily_model_cap, 300, `expected daily_model_cap=300, got ${json.daily_model_cap}`);
               assert.equal(json.quota_persisted, true, "expected quota_persisted=true");
 
-              for (const path of ["/healthz", "/", "/visits", "/visits/reonic-01", "/site"]) {
+              for (const path of ["/healthz", "/", "/visits", "/new", "/open-causes", "/results", "/visits/reonic-01", "/site"]) {
                 const pageRes = await fetch(`${BASE}${path}`, { signal: AbortSignal.timeout(15_000) });
                 const body = await pageRes.text();
                 assert.equal(pageRes.status, 200, `GET ${path} returned HTTP ${pageRes.status}`);
                 if (path === "/" || path === "/visits" || path === "/visits/reonic-01") {
                   assert.equal(body.includes("Models are switched off"), false, `Unexpected notice on ${path}`);
                 }
-                if (path === "/") {
-                  assert.ok(body.includes("<title>Jagro overview</title>"), "/ must serve Jagro overview");
-                  assert.ok(body.includes("Work queue"), "/ must include Work queue");
-                  assert.ok(body.includes("Open reonic-01"), "/ must feature Open reonic-01");
-                  assert.equal(body.includes("No visits yet"), false, "/ must not fall back to No visits yet");
-                  assert.equal(body.includes("live-proof-"), false, "/ must not list live-proof visits");
-                  assert.equal(body.includes("test-gradium-"), false, "/ must not list test-gradium visits");
+                if (path === "/" || path === "/visits") {
+                  assert.ok(body.includes("Jagro fills your site visit checklist from your photos and the conversation"), `${path} missing hero sentence`);
+                  assert.ok(body.includes("New visit"), `${path} missing New visit button`);
+                  assert.ok(body.includes("reonic-01"), `${path} must list reonic-01`);
+                  assert.ok(body.includes("29 of 55 filled, 20 still open, 4 risks"), `${path} must show 29 of 55 filled, 20 still open, 4 risks`);
+                  assert.equal(body.includes("Design system</a>"), false, `${path} must not show Design system in nav`);
+                  assert.equal(body.includes("No visits yet"), false, `${path} must not fall back to No visits yet`);
+                  assert.equal(body.includes("live-proof-"), false, `${path} must not list live-proof visits`);
+                  assert.equal(body.includes("test-gradium-"), false, `${path} must not list test-gradium visits`);
                 }
-                if (path === "/visits") {
-                  assert.match(body, />reonic-01<\/a><\/th><td>29 filled, 20 open, 7 signatures, 4 flags/, "/visits must show unified 20 open count for reonic-01");
-                  assert.equal(body.includes("live-proof-"), false, "/visits must not list live-proof visits");
-                  assert.equal(body.includes("test-gradium-"), false, "/visits must not list test-gradium visits");
+                if (path === "/new") {
+                  const visibleNew = body.replace(/<(script|style)[\s\S]*?<\/\1>/gi, "").replace(/accept="[^"]*"/g, "");
+                  assert.equal(/JSON/i.test(visibleNew), false, "/new must not show the word JSON");
+                }
+                if (path === "/open-causes") {
+                  assert.ok(body.includes("Which checklist items most often stay open across your visits."), "/open-causes missing Insights sentence");
+                }
+                if (path === "/results") {
+                  assert.ok(body.includes("<h1>How we test</h1>"), "/results missing How we test heading");
                 }
                 if (path === "/visits/reonic-01") {
-                  assert.ok(body.includes("Before you leave the site"), "/visits/reonic-01 missing Before you leave the site");
-                  assert.ok(body.includes("Not yet. 20 things are still open."), "/visits/reonic-01 must say 20 things are still open");
+                  assert.ok(body.includes("Still open (20)"), "/visits/reonic-01 must show Still open (20) tab");
+                  assert.ok(body.includes("While you are at the house"), "/visits/reonic-01 missing While you are at the house group");
                   assert.ok(body.includes("For the office"), "/visits/reonic-01 must separate office items into For the office");
+                  assert.equal(body.includes("How this was produced"), false, "/visits/reonic-01 must not say How this was produced");
+                  assert.equal(body.includes("file not kept"), false, "/visits/reonic-01 must not say file not kept");
                   assert.equal(body.includes("skipped: offline run"), false, "/visits/reonic-01 must not say skipped: offline run");
                 }
                 if (path === "/site") {
+                  assert.ok(body.includes("Open the live app"), "/site must show Open the live app button");
+                  assert.ok(body.includes("/site/tokens.css"), "/site must reference /site/tokens.css");
                   assert.equal(body.includes("after e15 answer-key fix"), false, "/site must move e15 note to footnote");
                   assert.ok(body.includes("55 answers plus 7 signatures"), "/site must explain 55 answers plus 7 signatures");
                 }

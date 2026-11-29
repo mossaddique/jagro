@@ -54,7 +54,7 @@
 :root[data-type="outfit"] { --font: var(--font-outfit); }
 @font-face {
   font-family: "Outfit";
-  src: url("fonts/outfit-variable.woff2") format("woff2");
+  src: url("/site/fonts/outfit-variable.woff2") format("woff2");
   font-weight: 100 900;
   font-display: swap;
 }

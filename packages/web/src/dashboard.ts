@@ -144,6 +144,37 @@ document.addEventListener("pointermove", (e) => {
 });
 </script>`;
 
+/** Renders the consultant Home screen: value sentence, New visit button, and crisp visit cards. */
+export function homeHtml(visits: VisitRecord[], mode: string, demo = false, s: Summary = summarize(visits)): string {
+  const demoNote = demo ? `<p class="note">The hosted demo may take half a minute to wake.</p>` : "";
+  const modeNote = mode && !/^Reading from /.test(mode) ? `<p class="note">${esc(mode)}</p>` : "";
+  const sourceFoot = /^Reading from /.test(mode) || /Reading from /.test(mode)
+    ? `<p class="reason">${esc(mode)}</p>`
+    : "";
+
+  const cards = s.rows.map((r) => {
+    const rec = visits.find((v) => v.id === r.id);
+    if (!rec?.filled) {
+      return `<li class="visit-card"><div class="visit-card-top"><a class="visit-link" href="/visits/${esc(r.id)}">${esc(r.name)}</a><span class="state mild">Not filled yet</span></div><p class="visit-meta">Not filled yet</p></li>`;
+    }
+    const nonSig = SEGMENTS.reduce((n, [k]) => n + r.counts[k], 0);
+    const filledCount = r.counts.filled;
+    const totalRisks = rec.filled.flags.length;
+    const badge = r.open === 0
+      ? `<span class="state ok">Ready to leave</span>`
+      : `<span class="state ${r.high > 0 ? "severe" : "mild"}">${r.open} still open</span>`;
+    const meta = `${filledCount} of ${nonSig} filled, ${r.open} still open, ${totalRisks} ${totalRisks === 1 ? "risk" : "risks"}`;
+    return `<li class="visit-card"><div class="visit-card-top"><a class="visit-link" href="/visits/${esc(r.id)}">${esc(r.name)}</a>${badge}</div><p class="visit-meta">${esc(meta)}</p></li>`;
+  }).join("");
+
+  const listHtml = s.rows.length
+    ? `<h2>Visits</h2><ul class="visit-list">${cards}</ul>${sourceFoot}`
+    : `${drawnState("no-visits", "No visits yet.", "Start a new visit to fill your checklist.", `<div class="row"><a class="button primary" href="/new">New visit</a><form method="post" action="/examples"><button type="submit">Load the seven made-up visits</button></form></div>`)}${sourceFoot}`;
+
+  return `<div class="band"><div class="hero"><div><h1 class="home-lead">Jagro fills your site visit checklist from your photos and the conversation, and tells you what is still open before you leave.</h1><a class="button primary" href="/new">New visit</a></div></div></div>
+${demoNote}${modeNote}${listHtml}`;
+}
+
 /** The overview page body. */
 export function dashboardHtml(s: Summary, mode: string, demo = false, from = "", to = ""): string {
   if (s.rows.length === 0) {
@@ -259,7 +290,7 @@ export function beforeYouLeave(filled: Filled): string {
   openEntries.sort((a, b) => a.rank - b.rank);
 
   if (!openEntries.length && unseenHigh === 0) {
-    return drawnState("nothing-open", "Nothing left open. Ready to plan.", "Every answer is filled. The planner takes it from here.");
+    return drawnState("nothing-open", "Nothing left open. You can leave.", "Every answer is filled. The planner takes it from here.");
   }
   if (!openEntries.length) {
     return drawnState("nothing-open", "Nothing left open. You can leave.", "Every answer is filled. The planner takes it from here.");

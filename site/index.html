@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Jagro: don't leave anything open</title>
 <meta name="description" content="Jagro fills the solar and heat pump site visit checklist from photos and consultations, shows verifiable evidence beside every answer, and flags what is open before you leave.">
-<link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="tokens.css">
-<link rel="stylesheet" href="components.css">
+<link rel="icon" href="/site/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/site/tokens.css">
+<link rel="stylesheet" href="/site/components.css">
 <style>
   /* Site layout styles using tokens exclusively. */
   .site-top{display:flex;align-items:center;justify-content:space-between;min-height:64px;padding:0 var(--space-2)}
@@ -17,10 +17,7 @@
   .site-nav a:hover{text-decoration:underline}
   .lede{font-size:1.25rem;max-width:32em;margin:var(--space-2) 0}
   .hero-actions{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-top:var(--space-3)}
-  .shot{flex:1 1 22rem;max-width:28rem}
-  .shot .loop strong{font-size:1.5rem}
-  .shot>p{font-size:var(--size-small);margin:var(--space-1) 0 0;color:var(--ink)}
-  main>section{padding:var(--space-4) var(--space-2);border-top:1px solid var(--line);max-width:var(--wide);margin:0 auto}
+  main>section{padding:var(--space-4) var(--space-2);border-top:1px solid var(--line);max-width:var(--measure);margin:0 auto}
   main>section>h2{margin-top:0;font-size:1.625rem}
   .section-intro{font-size:1.125rem;color:var(--muted);max-width:var(--measure);margin-bottom:var(--space-3)}
   .grid-3{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:var(--space-3);margin:var(--space-3) 0}
@@ -37,8 +34,6 @@
   .partners-table{width:100%;border-collapse:collapse;margin:var(--space-2) 0;font-size:var(--size-small)}
   .partners-table th,.partners-table td{padding:var(--space-1) var(--space-2);text-align:left;border-bottom:1px solid var(--line)}
   .partners-table th{font-weight:700;background:var(--surface)}
-  @keyframes draw{from{stroke-dasharray:0 100}}
-  .shot .ring-arc{animation:draw .9s ease-out both}
   @media(max-width:640px){
     .site-top{flex-direction:column;align-items:flex-start;gap:var(--space-1);padding:var(--space-1)}
     .hero-actions{flex-direction:column}
@@ -71,34 +66,18 @@
 <div class="hero">
 <div>
 <h1>Don't leave anything open.</h1>
-<p class="lede">Jagro fills your site visit checklist from photos and customer consultations, shows verifiable evidence beside every answer, and tells you what is still open before you drive away.</p>
+<p class="lede">Jagro fills your site visit checklist from your photos and the conversation, and tells you what is still open before you leave.</p>
 <div class="hero-actions">
-<a class="button primary" href="https://jagro.vercel.app/">Open live workspace</a>
-<a class="button" href="https://github.com/mossaddique/jagro">View source on GitHub</a>
-</div>
-</div>
-<div class="shot">
-<div class="loop">
-<svg class="ring" viewBox="0 0 64 64" role="img" aria-label="10 of 15 answers filled">
-<circle class="ring-track" cx="32" cy="32" r="24"/>
-<circle class="ring-arc" cx="32" cy="32" r="24" pathLength="100" stroke-dasharray="66.7 100"/>
-</svg>
-<div>
-<strong>Not yet. 5 things are still open.</strong>
-<span>10 of 15 answers are filled.</span>
-</div>
-</div>
-<ul class="todo panel">
-<li><span class="state mild">Check</span><span>Tile type: the sources disagree</span></li>
-<li><span class="state mild">Ask</span><span>Can scaffolding be put up?</span></li>
-<li><span class="state mild">Check</span><span>Meter cabinet replacement: the sources disagree</span></li>
-<li><span class="state severe">Photo</span><span>Take House connection box and main fuse</span></li>
-<li><span class="state mild">Check</span><span>Distance from heat pump location to neighbours: check it yourself</span></li>
-</ul>
-<p>From a grouped test visit in the repository (paired photos and transcript, not one real house).</p>
+<a class="button primary" href="/">Open the live app</a>
 </div>
 </div>
 </div>
+</div>
+
+<figure class="screen-figure">
+<img src="/site/screens/tab-a-1280.png" alt="Still open tab on a site visit showing open items grouped into While you are at the house and For the office" width="1280" height="900">
+<figcaption>Still open opens first on every visit: what needs checking while you are at the house, and what waits for the office.</figcaption>
+</figure>
 
 <section id="problem">
 <h2>The repeat-visit problem</h2>
@@ -108,11 +87,11 @@
 </section>
 
 <section id="loops">
-<h2>Three feedback loops: field, desk, and company</h2>
+<h2>Three feedback loops</h2>
 <p class="section-intro">Jagro connects on-site inspection, desk planning, and ongoing operational learning.</p>
 <div class="grid-3">
 <div class="card">
-<span class="tag">Loop 1: On site</span>
+<span class="tag">On site</span>
 <h3>Field consultant</h3>
 <p>Fast multimodal intake costing at most N + 2 model calls per visit. Everything caches locally.</p>
 <p><strong>Before you leave the site:</strong> Prioritizes missing photos and safety risks in seriousness order.</p>
@@ -120,7 +99,7 @@
 <p><strong>Homeowner upload link:</strong> Signed one-time link (/u/:token) so customers can photograph an attic later.</p>
 </div>
 <div class="card">
-<span class="tag">Loop 2: At desk</span>
+<span class="tag">After leaving</span>
 <h3>Technical planner</h3>
 <p>Complete evidence grid showing cropped photo regions and word-for-word spoken quotes with timestamps.</p>
 <p><strong>Explicit conflicts:</strong> When photos and homeowner disagree, Jagro proposes the photo and flags the conflict.</p>
@@ -128,7 +107,7 @@
 <p><strong>Safety flags:</strong> Automated checks for TRGS 519 asbestos and DIN VDE meter cabinet upgrades.</p>
 </div>
 <div class="card">
-<span class="tag">Loop 3: Organization</span>
+<span class="tag">Across visits</span>
 <h3>Company learning</h3>
 <p>Connects day-to-day installer corrections back to system improvements.</p>
 <p><strong>Open causes ledger:</strong> Every override and conflict resolution writes to ClickHouse (/open-causes).</p>
@@ -136,11 +115,6 @@
 <p><strong>Continuous tuning:</strong> Quantitative feedback to refine prompts, checklist rules, and field guidelines.</p>
 </div>
 </div>
-
-<figure class="screen-figure">
-<img src="screens/visit-1280.png" alt="Jagro visit view showing Before you leave the site panel and evidence checklist" loading="lazy">
-<figcaption>Loop 1 and Loop 2 in action: the Before you leave the site panel sits above the verifiable checklist.</figcaption>
-</figure>
 </section>
 
 <section id="evidence">
@@ -205,11 +179,6 @@
 <p class="reason">Source: Spoken consultation note</p>
 </div>
 </div>
-
-<figure class="screen-figure">
-<img src="screens/slots-1280.png" alt="Photo slots view organizing loose site photos into checklist categories" loading="lazy">
-<figcaption>Photo slots: unsorted site photos mapped directly into checklist positions for rapid inspection.</figcaption>
-</figure>
 </section>
 
 <section id="evals">
@@ -239,11 +208,6 @@
 </div>
 </div>
 <p id="fn-e15" class="muted" style="font-size:var(--size-small)"><sup>1</sup> One test answer key (<code>e15</code>) was corrected during evaluation because its paired transcript requested both PV and a heat pump (recorded in <code>evals/report.json</code>).</p>
-
-<figure class="screen-figure">
-<img src="screens/results-1280.png" alt="Evaluation results dashboard showing test runs and failure logs" loading="lazy">
-<figcaption>Evaluation dashboard: inspecting item matches, conflict rates, and documented edge cases.</figcaption>
-</figure>
 </section>
 
 <section id="partners">
@@ -313,10 +277,6 @@
 <dt>Does Jagro replace an electrician or structural surveyor?</dt>
 <dd>No. Jagro highlights discrepancies and regulatory safety risks based on standard trade guidelines. A qualified professional always makes the final technical decision.</dd>
 </dl>
-<div class="hero-actions" style="margin-top:var(--space-4)">
-<a class="button primary" href="https://jagro.vercel.app/">Open live workspace</a>
-<a class="button" href="https://github.com/mossaddique/jagro">Get the code on GitHub</a>
-</div>
 </section>
 
 <footer>

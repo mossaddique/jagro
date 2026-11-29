@@ -12,7 +12,7 @@ function esc(s: string) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").
 export async function openCausesRoute(ctx: RouteContext): Promise<boolean> {
   const { req, res, path, method, send, page, redirect, readBody } = ctx;
 
-  if (method === "POST" && path[0] === "open-causes" && path[1] === "undo") {
+  if (method === "POST" && (path[0] === "open-causes" || path[0] === "insights") && path[1] === "undo") {
     if (ctx.isDemo && !ctx.isHostedDemo) {
       send(res, 403, "This workspace is in read-only demo mode. Changes are disabled.", "text/plain");
       return true;
@@ -20,10 +20,10 @@ export async function openCausesRoute(ctx: RouteContext): Promise<boolean> {
     const form = new URLSearchParams((await readBody(req)).toString("utf8"));
     const id = form.get("id");
     if (id) undoLearnedMapping(id);
-    return redirect(res, "/open-causes");
+    return redirect(res, "/insights");
   }
 
-  if (method === "GET" && path[0] === "open-causes" && path.length === 1) {
+  if (method === "GET" && (path[0] === "open-causes" || path[0] === "insights") && path.length === 1) {
     let causes: { itemId: string; label: string; openCount: number; totalCount: number }[] = [];
     const ch = clickhouseStatus();
     if (ch.ok) {
@@ -87,14 +87,14 @@ export async function openCausesRoute(ctx: RouteContext): Promise<boolean> {
       return `<tr><td>${esc(r.phrase)} &rarr; ${esc(r.option)}</td><td><p class="reason">${esc(r.evidenceQuote)}</p></td><td>${state} ${action}</td></tr>`;
     }).join("");
 
-    const html = `<h1>What keeps visits open</h1>
-<p class="muted">Test data (workspace ledger)</p>
+    const html = `<h1>Insights</h1>
+<p class="muted">Which checklist items most often stay open across your visits.</p>
 <h2>Top items causing open visits</h2>
 ${causes.length ? `<div class="scroll"><table><thead><tr><th>Item</th><th>Frequency</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="muted">No data yet.</p>`}
 <h2>Learned term mappings</h2>
 ${rules.length ? `<div class="scroll"><table><thead><tr><th>Rule</th><th>Evidence</th><th>Status</th></tr></thead><tbody>${ruleRows}</tbody></table></div>` : `<p class="muted">No mappings learned yet.</p>`}`;
 
-    return send(res, 200, page("What keeps visits open", html, "/open-causes"), "text/html");
+    return send(res, 200, page("Insights", html, "/open-causes"), "text/html");
   }
 
   return false;
