@@ -28,40 +28,36 @@ jobs:
             echo "GET $url -> HTTP $code ($(wc -c < /tmp/body.out) bytes)"
             test "$code" = "200"
           done
-          grep -q '"mode":"live"' /tmp/body.out || curl -sS https://jagro.vercel.app/healthz | grep -q '"mode":"live"'
+          curl -sS https://jagro.vercel.app/healthz | grep -q '"mode":"live"'
           ! curl -sS https://jagro.vercel.app/ | grep -q "Models are switched off"
-
-      - name: Checkout repo for external live visit proof
-        if: github.event_name == 'workflow_dispatch' && inputs.prove_live_visit
-        uses: actions/checkout@v4
 
       - name: Run live 3-photo visit end-to-end from outside Mac
         if: github.event_name == 'workflow_dispatch' && inputs.prove_live_visit
         run: |
           set -euo pipefail
           node --input-type=module - <<'NODE'
-          import { readFileSync } from "node:fs";
           import assert from "node:assert/strict";
 
           const BASE = "https://jagro.vercel.app";
           const visitId = `live-proof-${process.env.GITHUB_RUN_ID}-${process.env.GITHUB_RUN_ATTEMPT}`;
+
+          const reonicHtml = await (await fetch(`${BASE}/visits/reonic-01`)).text();
+          const photoUrls = [...new Set([...reonicHtml.matchAll(/\/visits\/reonic-01\/photos\/[^"']+/g)].map((m) => m[0]))].slice(0, 3);
+          assert.equal(photoUrls.length, 3, `expected 3 seed photo URLs, found ${photoUrls.length}`);
 
           const createRes = await fetch(`${BASE}/visits?name=${encodeURIComponent(visitId)}&template=standard-v01`, {
             method: "POST",
           });
           assert.equal(createRes.status, 201, `create failed: ${createRes.status}`);
 
-          for (const [idx, p] of [
-            "evals/visits/e12-no-heat-pump/photos/roof_01.jpg",
-            "evals/visits/e12-no-heat-pump/photos/cabinet_01.jpg",
-            "evals/visits/e12-no-heat-pump/photos/battery_01.jpg",
-          ].entries()) {
-            const name = p.split("/").pop();
+          for (const [idx, pathUrl] of photoUrls.entries()) {
+            const bytes = Buffer.from(await (await fetch(`${BASE}${pathUrl}`)).arrayBuffer());
+            const name = `site_photo_${idx + 1}.jpg`;
             const putPhoto = await fetch(`${BASE}/visits/${visitId}/photos/${name}`, {
               method: "PUT",
-              body: readFileSync(p),
+              body: bytes,
             });
-            assert.equal(putPhoto.status, 201, `photo ${idx} upload failed: ${putPhoto.status}`);
+            assert.equal(putPhoto.status, 201, `photo ${idx + 1} upload failed: ${putPhoto.status}`);
           }
 
           const transcript = {
@@ -93,7 +89,10 @@ jobs:
           assert.equal(html.includes("Models are switched off"), false);
           assert.ok(filled.usage.model_calls >= 5, `expected live model calls >= 5, got ${filled.usage.model_calls}`);
 
+          const answers = filled.order.map((k) => filled.items[k]).filter((i) => i.type !== "Signature");
+          const count = (s) => answers.filter((i) => i.status === s).length;
           console.log(`VISIT_URL=${BASE}/visits/${visitId}`);
+          console.log(`SUMMARY=${count("filled")} filled, ${count("conflict")} conflict, ${count("needs human")} need a person, ${count("missing")} missing`);
           console.log(`USAGE=${JSON.stringify(filled.usage)}`);
           console.log(`STAGES=${JSON.stringify(filled.stages)}`);
           console.log(`FLAGS=${JSON.stringify(filled.flags.map((f) => ({ level: f.level, topic: f.topic, text: f.text })))}`);
