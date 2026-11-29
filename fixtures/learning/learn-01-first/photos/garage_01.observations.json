@@ -1,0 +1,14 @@
+{
+  "category": "existing_systems",
+  "observations": [
+    {
+      "fact": "existing_system",
+      "value": "wallbox",
+      "confidence": 0.9
+    }
+  ],
+  "quality": {
+    "blur": false,
+    "usable": true
+  }
+}

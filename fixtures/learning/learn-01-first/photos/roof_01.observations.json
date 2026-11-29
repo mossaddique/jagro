@@ -1,0 +1,19 @@
+{
+  "category": "roof",
+  "observations": [
+    {
+      "fact": "roof_covering",
+      "value": "corrugated fibre cement sheets",
+      "confidence": 0.86
+    },
+    {
+      "fact": "roof_obstacle",
+      "value": "chimney",
+      "confidence": 0.8
+    }
+  ],
+  "quality": {
+    "blur": false,
+    "usable": true
+  }
+}
