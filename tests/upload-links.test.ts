@@ -71,6 +71,10 @@ after(async () => {
     if ((await import("node:fs")).existsSync(v1Dir)) {
       (await import("node:fs")).rmSync(v1Dir, { recursive: true, force: true });
     }
+    const dataTestDir = join(process.cwd(), "data-test");
+    if ((await import("node:fs")).existsSync(dataTestDir)) {
+      (await import("node:fs")).rmSync(dataTestDir, { recursive: true, force: true });
+    }
   } catch(e) {}
 });
 
@@ -83,7 +87,7 @@ beforeEach(() => {
   process.env.VONAGE_MESSAGES_URL = vonageUrl;
   process.env.JAGRO_OFFLINE = "0";
   process.env.JAGRO_DEMO = "0";
-  process.env.JAGRO_ENABLE_HOMEOWNER_SMS = "1";
+  delete process.env.JAGRO_ENABLE_HOMEOWNER_SMS;
   process.env.JAGRO_BASE_URL = geminiUrl;
   process.env.JAGRO_MODE = "cloud";
   process.env.GEMINI_API_KEY = "dummy";
@@ -94,20 +98,43 @@ test("vonageSmsStatus off when empty", () => {
   assert.equal(vonageSmsStatus().enabled, false);
 });
 
-test("vonageSmsStatus enabled when vars set", () => {
+test("vonageSmsStatus enabled when key and secret set", () => {
   process.env.VONAGE_API_KEY = "k";
   process.env.VONAGE_API_SECRET = "s";
-  process.env.VONAGE_SMS_FROM = "Jagro";
   assert.equal(vonageSmsStatus().enabled, true);
 });
 
-test("sendSms 202 success", async () => {
+test("sendSms 202 success (un-gated with default Jagro sender)", async () => {
   process.env.VONAGE_API_KEY = "k";
   process.env.VONAGE_API_SECRET = "s";
-  process.env.VONAGE_SMS_FROM = "Jagro";
   await sendSms("+123", "Hello");
   assert.equal(reqs.length, 1);
   assert.match(reqs[0].body, /Hello/);
+  assert.match(reqs[0].body, /"from":"Jagro"/);
+});
+
+test("POST /visits/:id/slots/:slotId/sms sends un-gated when Vonage creds are set", async () => {
+  process.env.VONAGE_API_KEY = "k";
+  process.env.VONAGE_API_SECRET = "s";
+  const rootDataDir = join(process.cwd(), "data");
+  const vDir = join(rootDataDir, "visits", "v1");
+  mkdirSync(vDir, { recursive: true });
+  writeFileSync(join(vDir, "checklist.json"), JSON.stringify({
+    name: "V1", blocks: [{ segments: [{ items: [{ id: "i1", title: "Roof photo", type: "Image", parts: [{ id: "p1", label: "Roof" }] }] }] }]
+  }));
+  const smsRes = await fetch(`${webUrl}/visits/v1/slots/i1:p1/sms`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: "phone=%2B491510000001",
+    redirect: "manual",
+  });
+  assert.equal(smsRes.status, 303);
+  assert.equal(reqs.length, 1);
+  assert.match(reqs[0].body, /\/u\//);
+
+  const linkRes = await fetch(`${webUrl}/visits/v1/slots/i1:p1/link`, { method: "POST", redirect: "manual" });
+  assert.equal(linkRes.status, 303);
+  assert.match(linkRes.headers.get("location") ?? "", /upload_link=%2Fu%2F/);
 });
 
 test("sendSms 401 failure", async () => {

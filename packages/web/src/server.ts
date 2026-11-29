@@ -262,7 +262,7 @@ function resultsPage(): string {
 ${failuresContent}`, "/results");
 }
 
-function slotsPage(id: string, dir: string, notice = ""): string {
+function slotsPage(id: string, dir: string, notice = "", uploadLink = ""): string {
   const checklist = JSON.parse(readFileSync(join(dir, "checklist.json"), "utf8")) as Checklist;
   const folder = join(dir, "photos");
   const photos = existsSync(folder) ? readdirSync(folder).filter((f) => IMAGE.test(f)).sort() : [];
@@ -328,8 +328,13 @@ function slotsPage(id: string, dir: string, notice = ""): string {
     const photoList = files.length
       ? `<div class="slot-photos">${files.map((f) => `<div class="slot-photo-item">${photoThumb(f)}<span>${esc(f)}</span>${moveForm(f, s.slotId)}</div>`).join("")}</div>`
       : `<p class="muted">No photo assigned yet${s.required ? " (required)" : ""}.</p>`;
-    const smsForm = (process.env.JAGRO_ENABLE_HOMEOWNER_SMS === "1" && vonageSmsStatus().enabled) ? `<form method="post" action="/visits/${esc(id)}/slots/${encodeURIComponent(s.slotId)}/sms" style="margin-top:0.5rem;display:flex;gap:0.5rem"><input type="tel" name="phone" placeholder="+1234567890" required><button type="submit">Send upload link via SMS</button></form>` : "";
-    return `<div class="slot-card"><div class="row" style="justify-content:space-between;align-items:center"><h3>${esc(s.itemTitle)}: ${esc(s.partLabel)}</h3><span class="state ${files.length ? "ok" : s.required ? "severe" : "mild"}">${files.length ? `${files.length} photo${files.length > 1 ? "s" : ""}` : s.required ? "Missing" : "Optional"}</span></div>${photoList}${smsForm}</div>`;
+    const smsForm = (!isDemo() && vonageSmsStatus({ demo: isDemo(), offline: isOffline() }).enabled)
+      ? `<form method="post" action="/visits/${esc(id)}/slots/${encodeURIComponent(s.slotId)}/sms" style="margin-top:0.5rem;display:flex;gap:0.5rem;flex-wrap:wrap"><input type="tel" name="phone" placeholder="+49..." required><button type="submit">Send upload link via SMS</button></form>`
+      : "";
+    const linkForm = !isDemo()
+      ? `<form method="post" action="/visits/${esc(id)}/slots/${encodeURIComponent(s.slotId)}/link" style="margin-top:0.5rem"><button type="submit">Create one-time upload link</button></form>`
+      : "";
+    return `<div class="slot-card"><div class="row" style="justify-content:space-between;align-items:center"><h3>${esc(s.itemTitle)}: ${esc(s.partLabel)}</h3><span class="state ${files.length ? "ok" : s.required ? "severe" : "mild"}">${files.length ? `${files.length} photo${files.length > 1 ? "s" : ""}` : s.required ? "Missing" : "Optional"}</span></div>${photoList}${smsForm}${linkForm}</div>`;
   }).join("");
 
   const unusableList = unusable.length
@@ -341,7 +346,10 @@ function slotsPage(id: string, dir: string, notice = ""): string {
     ? `<h2>Unassigned photos</h2><div class="slot-photos">${unplaced.map((f) => `<div class="slot-photo-item">${photoThumb(f)}<span>${esc(f)}</span>${moveForm(f)}</div>`).join("")}</div>`
     : "";
 
-  return page(`Photo slots - ${id}`, `${notice ? `<p class="notice" role="status">${esc(notice)}</p>` : ""}
+  const linkBanner = uploadLink && uploadLink.startsWith("/u/")
+    ? `<p class="notice" role="status">One-time upload link created: <a href="${esc(uploadLink)}">Open upload link</a></p>`
+    : "";
+  return page(`Photo slots - ${id}`, `${notice ? `<p class="notice" role="status">${esc(notice)}</p>` : ""}${linkBanner}
 <p><a href="/visits/${esc(id)}">Back to visit ${esc(id)}</a></p>
 <h1>Photo slots: ${esc(checklist.name ?? id)}</h1>
 <p class="muted">Photos grouped by upload slot. Move photos between slots without re-perceiving.</p>
@@ -664,7 +672,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
   if (!dir) return send(res, 404, page("Not found", drawnState("not-found", `No visit named ${esc(id)}.`, "It may have been renamed.", `<a class="button" href="/visits">All visits</a>`, "h1")));
 
   if (method === "GET" && path.length === 2) return send(res, 200, visitPage(id, dir, url.searchParams.get("notice") ?? ""));
-  if (method === "GET" && path.length === 3 && path[2] === "slots") return send(res, 200, slotsPage(id, dir, url.searchParams.get("notice") ?? ""));
+  if (method === "GET" && path.length === 3 && path[2] === "slots") return send(res, 200, slotsPage(id, dir, url.searchParams.get("notice") ?? "", url.searchParams.get("upload_link") ?? ""));
   if (method === "GET" && path[2] === "filled.json") {
     const fPath = join(dir, "filled.json");
     if (existsSync(fPath)) return send(res, 200, readFileSync(fPath), "application/json");

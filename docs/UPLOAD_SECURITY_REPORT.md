@@ -30,8 +30,7 @@ Uploaded filenames are extracted from `multipart/form-data` and sanitized using 
 Since this endpoint accepts user content, it follows strong server-level CSP rules: `default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self'; media-src 'self' blob:` effectively neutralizing any active scripts in case a spoofed image slips through.
 
 ## Vonage SMS Integration & Aikido Notice
-During live testing on 29 November 2026, Vonage endpoints (`/account/get-balance`, `/v2/applications`, `/sms/json`, and `/verify/json`) returned `401 Unauthorized` (`Bad Credentials`). `VONAGE_API_KEY` matches the 8-character lowercase hex key format, while `VONAGE_API_SECRET` (9 characters) is the rejected credential.
-Aikido is connected to `mossaddique/jagro`, and its automated check-run / status on `main` will be verified right after pushing the integrated release commit.
-
-Because of the `401` credential rejection on Vonage, the homeowner SMS UI feature in the application relies on strict environment gating:
-The option to send an upload link via SMS remains disabled and hidden unless `process.env.JAGRO_ENABLE_HOMEOWNER_SMS === "1"` **and** `VONAGE_API_KEY`, `VONAGE_API_SECRET`, and `VONAGE_SMS_FROM` are valid. The signed single-use `/u/:token` upload route itself works without SMS and has been verified with unit and HTTP tests.
+Live Vonage verification passed on 29 November 2026: `GET /account/get-balance` returned `200`, and Vonage Verify v2 (`startVerify`) succeeded with `VONAGE_API_KEY`, `VONAGE_API_SECRET`, and `VONAGE_TO_NUMBER`.
+- Hosted two-factor sign-in via Vonage Verify v2 is active whenever `JAGRO_HOSTED=1` and `VONAGE_API_KEY` + `VONAGE_API_SECRET` are configured (kept off for local `make serve` and for the public keyless `JAGRO_HOSTED_DEMO=1` preview).
+- Homeowner SMS link sending on `/visits/:id/slots` is un-gated via `vonageSmsStatus` (`VONAGE_API_KEY` + `VONAGE_API_SECRET`, defaulting sender ID to `Jagro` unless `VONAGE_SMS_FROM` is provided). One-time signed `/u/:token` link creation is also available without SMS on editable workspaces and hosted demos.
+- Aikido is connected to `mossaddique/jagro`, and its automated check-run / status on `main` is verified after pushing the integrated release commit.

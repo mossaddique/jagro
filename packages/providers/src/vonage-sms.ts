@@ -10,9 +10,8 @@ export function vonageSmsStatus(opts: { hosted?: boolean; demo?: boolean; offlin
   }
   const key = process.env.VONAGE_API_KEY;
   const secret = process.env.VONAGE_API_SECRET;
-  const from = process.env.VONAGE_SMS_FROM;
-  if (!key || !secret || !from) {
-    return { enabled: false, reason: "VONAGE_API_KEY, VONAGE_API_SECRET, or VONAGE_SMS_FROM is missing." };
+  if (!key || !secret) {
+    return { enabled: false, reason: "VONAGE_API_KEY or VONAGE_API_SECRET is missing." };
   }
   return { enabled: true, reason: "Vonage SMS is enabled." };
 }
@@ -25,7 +24,7 @@ export async function sendSms(to: string, text: string, cfg?: { baseUrl?: string
   
   const baseUrl = cfg?.baseUrl || process.env.VONAGE_MESSAGES_URL || "https://api.nexmo.com/v1/messages";
   const authHeader = getVonageAuthHeader();
-  const from = process.env.VONAGE_SMS_FROM!;
+  const from = process.env.VONAGE_SMS_FROM || "Jagro";
   
   let res: Response;
   try {

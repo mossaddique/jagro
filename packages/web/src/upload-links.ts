@@ -24,6 +24,7 @@ function readUsedNonces(dataDir: string): string[] {
 }
 
 function consumeNonce(dataDir: string, nonce: string): void {
+  mkdirSync(dataDir, { recursive: true });
   const nonces = readUsedNonces(dataDir);
   nonces.push(nonce);
   writeFileSync(join(dataDir, "upload-tokens.json"), JSON.stringify(nonces, null, 2));
@@ -77,14 +78,29 @@ const parseMultipartFormData = (body: Buffer, boundary: string): { filename?: st
   return {};
 };
 
-function pageUpload(title: string, body: string): string {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title><style>body{font-family:system-ui,sans-serif;margin:0;padding:1rem;color:#141414;background:#fff;}h1{font-size:1.5rem;margin-bottom:0.5rem;}p{margin-top:0;color:#555;}.panel{background:#f9f9f9;padding:1rem;border-radius:8px;margin-top:1rem;}.primary{background:#141414;color:#fff;border:none;padding:0.5rem 1rem;border-radius:4px;font-size:1rem;cursor:pointer;}.primary:hover{background:#333;}.notice{color:#d32f2f;background:#ffebee;padding:0.5rem;border-radius:4px;margin-bottom:1rem;}</style></head><body><main>${body}</main></body></html>`;
+function pageUpload(title: string, body: string, root: string): string {
+  const tokens = readFileSync(join(root, "design", "tokens.css"), "utf8");
+  const components = readFileSync(join(root, "design", "components.css"), "utf8");
+  const safe = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${safe(title)}</title><style>\n${tokens}\n${components}\n</style></head><body><main style="max-width:42rem;margin:0 auto;padding:1.5rem 1rem">${body}</main></body></html>`;
+}
+
+function externalOrigin(ctx: RouteContext): string {
+  const forwardedProto = ctx.req.headers["x-forwarded-proto"];
+  const proto = (Array.isArray(forwardedProto) ? forwardedProto[0] : forwardedProto)?.split(",")[0].trim() || ctx.url.protocol.replace(":", "") || "http";
+  const host = ctx.req.headers.host || ctx.url.host || "localhost";
+  return `${proto}://${host}`;
+}
+
+function safeHtml(s: string): string {
+  return s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 }
 
 PUBLIC_ROUTES.push(async (ctx) => {
   if (ctx.path[0] !== "u" || !ctx.path[1]) return false;
   const token = ctx.path[1];
-  
+  const htmlPage = (t: string, b: string) => pageUpload(t, b, ctx.root);
+
   let payload = verifySession<UploadTokenPayload>(token, getSessionSecret());
   if (!payload) {
     try {
@@ -97,33 +113,33 @@ PUBLIC_ROUTES.push(async (ctx) => {
         if (sigBuf.length === expBuf.length && (await import("node:crypto")).timingSafeEqual(sigBuf, expBuf)) {
           const parsed = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8"));
           if (parsed && typeof parsed === "object" && parsed.exp && Date.now() > parsed.exp) {
-            ctx.send(ctx.res, 410, pageUpload("Link expired", "<h1>Link expired</h1><p>This upload link has expired.</p>"));
+            ctx.send(ctx.res, 410, htmlPage("Link expired", "<h1>Link expired</h1><p>This upload link has expired.</p>"));
             return true;
           }
         }
       }
     } catch {}
     
-    ctx.send(ctx.res, 403, pageUpload("Forbidden", "<h1>Forbidden</h1><p>Invalid or tampered upload link.</p>"));
+    ctx.send(ctx.res, 403, htmlPage("Forbidden", "<h1>Forbidden</h1><p>Invalid or tampered upload link.</p>"));
     return true;
   }
   
   if (Date.now() > payload.exp) {
-    ctx.send(ctx.res, 410, pageUpload("Link expired", "<h1>Link expired</h1><p>This upload link has expired.</p>"));
+    ctx.send(ctx.res, 410, htmlPage("Link expired", "<h1>Link expired</h1><p>This upload link has expired.</p>"));
     return true;
   }
   
   const nonces = readUsedNonces(ctx.dataDir);
   if (nonces.includes(payload.nonce)) {
-    ctx.send(ctx.res, 410, pageUpload("Already used", "<h1>Already used</h1><p>This upload link has already been used.</p>"));
+    ctx.send(ctx.res, 410, htmlPage("Already used", "<h1>Already used</h1><p>This upload link has already been used.</p>"));
     return true;
   }
   
   if (ctx.method === "GET") {
-    const html = pageUpload("Upload Photo", `<h1>Upload missing photo</h1><p>Please upload the missing photo for: <strong>${payload.slotId}</strong>.</p>
+    const html = htmlPage("Upload Photo", `<h1>Upload missing photo</h1><p class="muted">Please upload the missing photo for slot <strong>${safeHtml(payload.slotId)}</strong>.</p>
 <form class="panel" method="post" enctype="multipart/form-data">
 <div style="margin-bottom:1rem;"><input type="file" name="photo" accept="image/jpeg,image/png,image/webp,image/heic" required></div>
-<button type="submit" class="primary">Upload Photo</button>
+<button type="submit">Upload Photo</button>
 </form>`);
     ctx.send(ctx.res, 200, html);
     return true;
@@ -134,31 +150,31 @@ PUBLIC_ROUTES.push(async (ctx) => {
     try {
       bodyBuffer = await ctx.readBody(ctx.req);
     } catch (e) {
-      ctx.send(ctx.res, 413, pageUpload("File too large", "<h1>File too large</h1><p>That file is larger than 10 MB. Nothing was saved.</p>"));
+      ctx.send(ctx.res, 413, htmlPage("File too large", "<h1>File too large</h1><p>That file is larger than 10 MB. Nothing was saved.</p>"));
       return true;
     }
     
     if (bodyBuffer.length > 10 * 1024 * 1024) {
-      ctx.send(ctx.res, 413, pageUpload("File too large", "<h1>File too large</h1><p>That file is larger than 10 MB. Nothing was saved.</p>"));
+      ctx.send(ctx.res, 413, htmlPage("File too large", "<h1>File too large</h1><p>That file is larger than 10 MB. Nothing was saved.</p>"));
       return true;
     }
 
     const contentType = ctx.req.headers["content-type"] || "";
     const match = contentType.match(/boundary=([^;]+)/);
     if (!match) {
-      ctx.send(ctx.res, 400, pageUpload("Bad Request", "<h1>Bad Request</h1><p>Invalid form data.</p>"));
+      ctx.send(ctx.res, 400, htmlPage("Bad Request", "<h1>Bad Request</h1><p>Invalid form data.</p>"));
       return true;
     }
     
     const { filename, content } = parseMultipartFormData(bodyBuffer, match[1]);
     if (!filename || !content) {
-      ctx.send(ctx.res, 400, pageUpload("Bad Request", "<h1>Bad Request</h1><p>No photo found in upload.</p>"));
+      ctx.send(ctx.res, 400, htmlPage("Bad Request", "<h1>Bad Request</h1><p>No photo found in upload.</p>"));
       return true;
     }
     
     const safeName = basename(filename).replace(/[^A-Za-z0-9._-]/g, "_");
     if (!checkMagicBytes(content, safeName)) {
-      ctx.send(ctx.res, 400, pageUpload("Invalid file", "<h1>Invalid file</h1><p>The uploaded file is not a valid image or its format doesn't match its extension.</p>"));
+      ctx.send(ctx.res, 400, htmlPage("Invalid file", "<h1>Invalid file</h1><p>The uploaded file is not a valid image or its format doesn't match its extension.</p>"));
       return true;
     }
     
@@ -212,7 +228,7 @@ PUBLIC_ROUTES.push(async (ctx) => {
       console.error("Targeted perceive+verify failed", e);
     }
     
-    ctx.send(ctx.res, 200, pageUpload("Upload successful", "<h1>Upload successful</h1><p>Thank you! Your photo has been securely uploaded and attached to the visit.</p>"));
+    ctx.send(ctx.res, 200, htmlPage("Upload successful", "<h1>Upload successful</h1><p>Thank you. Your photo has been securely uploaded and attached to the visit.</p>"));
     return true;
   }
   
@@ -220,8 +236,26 @@ PUBLIC_ROUTES.push(async (ctx) => {
 });
 
 WORKSPACE_ROUTES.push(async (ctx) => {
+  if (ctx.method === "POST" && ctx.path[0] === "visits" && ctx.path[2] === "slots" && ctx.path[4] === "link") {
+    if (ctx.isDemo && !ctx.isHostedDemo) {
+      ctx.send(ctx.res, 403, "This workspace is in read-only demo mode. Changes are disabled.", "text/plain");
+      return true;
+    }
+    const visitId = ctx.path[1];
+    const slotId = ctx.path[3];
+    const payload: UploadTokenPayload = {
+      visitId,
+      slotId,
+      nonce: randomBytes(16).toString("hex"),
+      exp: Date.now() + 24 * 60 * 60 * 1000
+    };
+    const token = signSession(payload, getSessionSecret());
+    const relLink = `/u/${token}`;
+    ctx.redirect(ctx.res, `/visits/${encodeURIComponent(visitId)}/slots?upload_link=${encodeURIComponent(relLink)}`);
+    return true;
+  }
   if (ctx.method === "POST" && ctx.path[0] === "visits" && ctx.path[2] === "slots" && ctx.path[4] === "sms") {
-    if (process.env.JAGRO_ENABLE_HOMEOWNER_SMS !== "1" || !vonageSmsStatus().enabled) {
+    if (!vonageSmsStatus({ demo: ctx.isDemo, offline: ctx.isOffline }).enabled) {
       ctx.send(ctx.res, 403, "SMS sending is disabled.", "text/plain");
       return true;
     }
@@ -235,7 +269,7 @@ WORKSPACE_ROUTES.push(async (ctx) => {
     } catch (e) {}
     
     if (!phone) {
-      ctx.redirect(ctx.res, `/visits/${visitId}/slots?notice=Provide a phone number`);
+      ctx.redirect(ctx.res, `/visits/${encodeURIComponent(visitId)}/slots?notice=Provide a phone number`);
       return true;
     }
     
@@ -246,13 +280,13 @@ WORKSPACE_ROUTES.push(async (ctx) => {
       exp: Date.now() + 24 * 60 * 60 * 1000 // 24h
     };
     const token = signSession(payload, getSessionSecret());
-    const link = `${ctx.url.origin}/u/${token}`;
+    const link = `${externalOrigin(ctx)}/u/${token}`;
     
     try {
       await sendSms(phone, `Jagro: Please upload the missing photo for ${slotId}. Click here: ${link}`);
-      ctx.redirect(ctx.res, `/visits/${visitId}/slots?notice=SMS sent successfully`);
+      ctx.redirect(ctx.res, `/visits/${encodeURIComponent(visitId)}/slots?notice=SMS sent successfully`);
     } catch (e) {
-      ctx.redirect(ctx.res, `/visits/${visitId}/slots?notice=Failed to send SMS: ${(e as Error).message}`);
+      ctx.redirect(ctx.res, `/visits/${encodeURIComponent(visitId)}/slots?notice=${encodeURIComponent(`Failed to send SMS: ${(e as Error).message}`)}`);
     }
     return true;
   }
