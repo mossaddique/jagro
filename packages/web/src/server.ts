@@ -684,8 +684,9 @@ const redirect = (res: ServerResponse, to: string) => send(res, 303, "", "text/p
 
 function requestOrigin(req: IncomingMessage): string {
   const fwdProto = req.headers["x-forwarded-proto"];
-  const proto = (Array.isArray(fwdProto) ? fwdProto[0] : fwdProto)?.split(",")[0].trim() || "http";
   const host = req.headers.host || "localhost";
+  const proto = (Array.isArray(fwdProto) ? fwdProto[0] : fwdProto)?.split(",")[0].trim()
+    || (host.endsWith(".beam.cloud") ? "https" : "http");
   return `${proto}://${host}`;
 }
 

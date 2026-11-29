@@ -155,8 +155,9 @@ function pageUpload(title: string, body: string, root: string): string {
 
 function externalOrigin(ctx: RouteContext): string {
   const forwardedProto = ctx.req.headers["x-forwarded-proto"];
-  const proto = (Array.isArray(forwardedProto) ? forwardedProto[0] : forwardedProto)?.split(",")[0].trim() || ctx.url.protocol.replace(":", "") || "http";
   const host = ctx.req.headers.host || ctx.url.host || "localhost";
+  const proto = (Array.isArray(forwardedProto) ? forwardedProto[0] : forwardedProto)?.split(",")[0].trim()
+    || (host.endsWith(".beam.cloud") ? "https" : ctx.url.protocol.replace(":", "") || "http");
   return `${proto}://${host}`;
 }
 
