@@ -34,10 +34,12 @@ import {
   synthesizeSpeech,
   verifySession,
   vonageStatus,
+  vonageSmsStatus,
 } from "../../providers/src/index.ts";
 import { drawnState, WORDMARK } from "./brand.ts";
 import { beforeYouLeave, dashboardHtml, designHtml, summarize, type VisitRecord } from "./dashboard.ts";
 import { PUBLIC_ROUTES, runRoutes, WORKSPACE_ROUTES, type RouteContext } from "./routes.ts";
+import "./upload-links.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const DATA_DIR = process.env.JAGRO_DATA_DIR || join(ROOT, "data");
@@ -326,7 +328,8 @@ function slotsPage(id: string, dir: string, notice = ""): string {
     const photoList = files.length
       ? `<div class="slot-photos">${files.map((f) => `<div class="slot-photo-item">${photoThumb(f)}<span>${esc(f)}</span>${moveForm(f, s.slotId)}</div>`).join("")}</div>`
       : `<p class="muted">No photo assigned yet${s.required ? " (required)" : ""}.</p>`;
-    return `<div class="slot-card"><div class="row" style="justify-content:space-between;align-items:center"><h3>${esc(s.itemTitle)}: ${esc(s.partLabel)}</h3><span class="state ${files.length ? "ok" : s.required ? "severe" : "mild"}">${files.length ? `${files.length} photo${files.length > 1 ? "s" : ""}` : s.required ? "Missing" : "Optional"}</span></div>${photoList}</div>`;
+    const smsForm = (process.env.JAGRO_ENABLE_HOMEOWNER_SMS === "1" && vonageSmsStatus().enabled) ? `<form method="post" action="/visits/${esc(id)}/slots/${encodeURIComponent(s.slotId)}/sms" style="margin-top:0.5rem;display:flex;gap:0.5rem"><input type="tel" name="phone" placeholder="+1234567890" required><button type="submit">Send upload link via SMS</button></form>` : "";
+    return `<div class="slot-card"><div class="row" style="justify-content:space-between;align-items:center"><h3>${esc(s.itemTitle)}: ${esc(s.partLabel)}</h3><span class="state ${files.length ? "ok" : s.required ? "severe" : "mild"}">${files.length ? `${files.length} photo${files.length > 1 ? "s" : ""}` : s.required ? "Missing" : "Optional"}</span></div>${photoList}${smsForm}</div>`;
   }).join("");
 
   const unusableList = unusable.length
@@ -613,7 +616,12 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
       return json(res, 401, { error: "Sign in required." });
     }
   }
-  if (await runRoutes(WORKSPACE_ROUTES, routeCtx)) return;
+  try {
+    if (await runRoutes(WORKSPACE_ROUTES, routeCtx)) return;
+  } catch (err) {
+    console.error("WORKSPACE_ROUTES Error:", err);
+    throw err;
+  }
   if (method === "GET" && path.length === 0) {
     const from = url.searchParams.get("from") ?? "";
     const to = url.searchParams.get("to") ?? "";
