@@ -34,7 +34,7 @@ const healthRoute: RouteHandler = async (ctx) => {
   if (ctx.method === "GET" && ctx.path.length === 1 && ctx.path[0] === "healthz") {
     const upstream = getUpstreamUrl();
     const localQuota = getQuotaStatus();
-    const probe = upstream ? await probeUpstreamHealth(upstream) : null;
+    const probe = upstream ? await probeUpstreamHealth(upstream, { fresh: true }) : null;
     ctx.json(ctx.res, 200, {
       ok: true,
       service: "jagro-web",

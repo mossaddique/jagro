@@ -43,57 +43,59 @@ jobs:
           const maxAttempts = process.env.GITHUB_EVENT_NAME === "push" ? 12 : 2;
           let health = null;
           for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-            const res = await fetch(`${BASE}/healthz`, { signal: AbortSignal.timeout(10_000) });
-            if (res.ok) {
+            try {
+              const res = await fetch(`${BASE}/healthz`, { signal: AbortSignal.timeout(10_000) });
+              if (!res.ok) throw new Error(`/healthz HTTP ${res.status}`);
               const json = await res.json();
-              if (json.mode === "live" && json.upstream_host === expectedHost) {
-                health = json;
-                break;
+              if (json.mode !== "live" || json.upstream_host !== expectedHost) {
+                throw new Error(`mode=${json.mode}, upstream_host=${json.upstream_host}, expected=${expectedHost}`);
               }
-              console.log(`Attempt ${attempt}/${maxAttempts}: mode=${json.mode}, upstream_host=${json.upstream_host}, expected=${expectedHost}`);
-            } else {
-              console.log(`Attempt ${attempt}/${maxAttempts}: HTTP ${res.status}`);
+              assert.equal(json.daily_model_cap, 300, `expected daily_model_cap=300, got ${json.daily_model_cap}`);
+              assert.equal(json.quota_persisted, true, "expected quota_persisted=true");
+
+              for (const path of ["/healthz", "/", "/visits", "/visits/reonic-01", "/site"]) {
+                const pageRes = await fetch(`${BASE}${path}`, { signal: AbortSignal.timeout(15_000) });
+                const body = await pageRes.text();
+                assert.equal(pageRes.status, 200, `GET ${path} returned HTTP ${pageRes.status}`);
+                if (path === "/" || path === "/visits" || path === "/visits/reonic-01") {
+                  assert.equal(body.includes("Models are switched off"), false, `Unexpected notice on ${path}`);
+                }
+                if (path === "/") {
+                  assert.ok(body.includes("<title>Jagro overview</title>"), "/ must serve Jagro overview");
+                  assert.ok(body.includes("Work queue"), "/ must include Work queue");
+                  assert.ok(body.includes("Open reonic-01"), "/ must feature Open reonic-01");
+                  assert.equal(body.includes("No visits yet"), false, "/ must not fall back to No visits yet");
+                  assert.equal(body.includes("live-proof-"), false, "/ must not list live-proof visits");
+                  assert.equal(body.includes("test-gradium-"), false, "/ must not list test-gradium visits");
+                }
+                if (path === "/visits") {
+                  assert.match(body, />reonic-01<\/a><\/th><td>29 filled, 20 open, 7 signatures, 4 flags/, "/visits must show unified 20 open count for reonic-01");
+                  assert.equal(body.includes("live-proof-"), false, "/visits must not list live-proof visits");
+                  assert.equal(body.includes("test-gradium-"), false, "/visits must not list test-gradium visits");
+                }
+                if (path === "/visits/reonic-01") {
+                  assert.ok(body.includes("Before you leave the site"), "/visits/reonic-01 missing Before you leave the site");
+                  assert.ok(body.includes("Not yet. 20 things are still open."), "/visits/reonic-01 must say 20 things are still open");
+                  assert.ok(body.includes("For the office"), "/visits/reonic-01 must separate office items into For the office");
+                  assert.equal(body.includes("skipped: offline run"), false, "/visits/reonic-01 must not say skipped: offline run");
+                }
+                if (path === "/site") {
+                  assert.equal(body.includes("after e15 answer-key fix"), false, "/site must move e15 note to footnote");
+                  assert.ok(body.includes("55 answers plus 7 signatures"), "/site must explain 55 answers plus 7 signatures");
+                }
+              }
+
+              health = json;
+              console.log(`HEALTH=${JSON.stringify(health)}`);
+              break;
+            } catch (err) {
+              console.log(`Attempt ${attempt}/${maxAttempts}: ${err.message}`);
+              if (attempt >= maxAttempts) throw err;
+              await new Promise((r) => setTimeout(r, 8_000));
             }
-            if (attempt < maxAttempts) await new Promise((r) => setTimeout(r, 8_000));
           }
 
           assert.ok(health, `Live upstream mismatch: expected mode=live and upstream_host=${expectedHost}`);
-          assert.equal(health.daily_model_cap, 300, `expected daily_model_cap=300, got ${health.daily_model_cap}`);
-          assert.equal(health.quota_persisted, true, "expected quota_persisted=true");
-          console.log(`HEALTH=${JSON.stringify(health)}`);
-
-          for (const path of ["/healthz", "/", "/visits", "/visits/reonic-01", "/site"]) {
-            const res = await fetch(`${BASE}${path}`, { signal: AbortSignal.timeout(15_000) });
-            const body = await res.text();
-            console.log(`GET ${BASE}${path} -> HTTP ${res.status} (${Buffer.byteLength(body)} bytes)`);
-            assert.equal(res.status, 200, `GET ${path} returned HTTP ${res.status}`);
-            if (path === "/" || path === "/visits" || path === "/visits/reonic-01") {
-              assert.equal(body.includes("Models are switched off"), false, `Unexpected notice on ${path}`);
-            }
-            if (path === "/") {
-              assert.ok(body.includes("<title>Jagro overview</title>"), "/ must serve Jagro overview");
-              assert.ok(body.includes("Work queue"), "/ must include Work queue");
-              assert.ok(body.includes("Open reonic-01"), "/ must feature Open reonic-01");
-              assert.equal(body.includes("No visits yet"), false, "/ must not fall back to No visits yet");
-              assert.equal(body.includes("live-proof-"), false, "/ must not list live-proof visits");
-              assert.equal(body.includes("test-gradium-"), false, "/ must not list test-gradium visits");
-            }
-            if (path === "/visits") {
-              assert.match(body, />reonic-01<\/a><\/th><td>29 filled, 20 open, 7 signatures, 4 flags/, "/visits must show unified 20 open count for reonic-01");
-              assert.equal(body.includes("live-proof-"), false, "/visits must not list live-proof visits");
-              assert.equal(body.includes("test-gradium-"), false, "/visits must not list test-gradium visits");
-            }
-            if (path === "/visits/reonic-01") {
-              assert.ok(body.includes("Before you leave the site"), "/visits/reonic-01 missing Before you leave the site");
-              assert.ok(body.includes("Not yet. 20 things are still open."), "/visits/reonic-01 must say 20 things are still open");
-              assert.ok(body.includes("For the office"), "/visits/reonic-01 must separate office items into For the office");
-              assert.equal(body.includes("skipped: offline run"), false, "/visits/reonic-01 must not say skipped: offline run");
-            }
-            if (path === "/site") {
-              assert.equal(body.includes("after e15 answer-key fix"), false, "/site must move e15 note to footnote");
-              assert.ok(body.includes("55 answers plus 7 signatures"), "/site must explain 55 answers plus 7 signatures");
-            }
-          }
           NODE
 
       - name: Run live 3-photo visit end-to-end from outside Mac
@@ -170,14 +172,6 @@ jobs:
             assert.equal(html.includes("Models are switched off"), false);
             assert.ok(filled.usage.model_calls >= 5, `expected live model calls >= 5, got ${filled.usage.model_calls}`);
 
-            const afterHealth = await (await fetch(`${BASE}/healthz`)).json();
-            console.log(`QUOTA_AFTER=${afterHealth.daily_model_calls}/${afterHealth.daily_model_cap}`);
-            assert.equal(afterHealth.quota_persisted, true);
-            assert.ok(
-              afterHealth.daily_model_calls >= beforeHealth.daily_model_calls + filled.usage.model_calls,
-              `expected persisted quota to increase by >= ${filled.usage.model_calls}, before=${beforeHealth.daily_model_calls} after=${afterHealth.daily_model_calls}`,
-            );
-
             const answers = filled.order.map((k) => filled.items[k]).filter((i) => i.type !== "Signature");
             const count = (s) => answers.filter((i) => i.status === s).length;
             console.log(`VISIT_URL=${BASE}/visits/${visitId}`);
@@ -185,6 +179,18 @@ jobs:
             console.log(`USAGE=${JSON.stringify(filled.usage)}`);
             console.log(`STAGES=${JSON.stringify(filled.stages)}`);
             console.log(`FLAGS=${JSON.stringify(filled.flags.map((f) => ({ level: f.level, topic: f.topic, text: f.text })))}`);
+
+            let afterHealth = await (await fetch(`${BASE}/healthz`)).json();
+            if (afterHealth.daily_model_calls < beforeHealth.daily_model_calls + filled.usage.model_calls) {
+              await new Promise((r) => setTimeout(r, 2_000));
+              afterHealth = await (await fetch(`${BASE}/healthz`)).json();
+            }
+            console.log(`QUOTA_AFTER=${afterHealth.daily_model_calls}/${afterHealth.daily_model_cap}`);
+            assert.equal(afterHealth.quota_persisted, true);
+            assert.ok(
+              afterHealth.daily_model_calls >= beforeHealth.daily_model_calls + filled.usage.model_calls,
+              `expected persisted quota to increase by >= ${filled.usage.model_calls}, before=${beforeHealth.daily_model_calls} after=${afterHealth.daily_model_calls}`,
+            );
             for (const k of filled.order) {
               const it = filled.items[k];
               console.log(`ITEM ${k} | ${it.status} | value=${JSON.stringify(it.value)} | ev=${JSON.stringify(it.evidence)}`);

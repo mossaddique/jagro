@@ -975,10 +975,12 @@ test("healthz returns 200 ok and JAGRO_BROWSER_STATE isolates per-browser overri
 test("upstream proxy serves live upstream when healthy and falls back cleanly when unreachable", async () => {
   const seenUpstream: string[] = [];
   let upstreamUrl = "";
+  let upstreamHealthCalls = 0;
   const mockUpstream = createServer((req, res) => {
     seenUpstream.push(`${req.method} ${req.url}`);
     if (req.url === "/healthz") {
-      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ ok: true }));
+      upstreamHealthCalls += 1;
+      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ ok: true, daily_model_calls: upstreamHealthCalls }));
       return;
     }
     if (req.method === "POST" && req.url?.startsWith("/visits?name=up-01")) {
@@ -1008,9 +1010,11 @@ test("upstream proxy serves live upstream when healthy and falls back cleanly wh
         JAGRO_OFFLINE: "",
       },
       async () => {
-        const health = (await (await fetch(`${baseUrl}/healthz`)).json()) as { ok: boolean; mode: string };
+        const health = (await (await fetch(`${baseUrl}/healthz`)).json()) as { ok: boolean; mode: string; daily_model_calls?: number };
         assert.equal(health.ok, true);
         assert.equal(health.mode, "live");
+        const health2 = (await (await fetch(`${baseUrl}/healthz`)).json()) as { ok: boolean; mode: string; daily_model_calls?: number };
+        assert.equal(health2.daily_model_calls, (health.daily_model_calls ?? 0) + 1);
 
         const homeRes = await fetch(`${baseUrl}/`);
         assert.equal(homeRes.status, 200);

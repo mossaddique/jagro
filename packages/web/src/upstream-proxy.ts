@@ -39,13 +39,13 @@ export function getUpstreamUrl(): string {
 }
 
 /** Probes upstream `/healthz` with a short timeout and brief positive memoization, returning quota metadata. */
-export async function probeUpstreamHealth(upstreamUrl: string): Promise<UpstreamProbe> {
+export async function probeUpstreamHealth(upstreamUrl: string, opts?: { fresh?: boolean }): Promise<UpstreamProbe> {
   let upstreamHost = "";
   try {
     upstreamHost = new URL(upstreamUrl).host;
   } catch {}
   const now = Date.now();
-  if (cachedProbe && cachedProbe.url === upstreamUrl && cachedProbe.expiresAt > now && cachedProbe.probe.ok) {
+  if (!opts?.fresh && cachedProbe && cachedProbe.url === upstreamUrl && cachedProbe.expiresAt > now && cachedProbe.probe.ok) {
     return cachedProbe.probe;
   }
   try {
