@@ -31,6 +31,13 @@
     "max_retries": 2
   },
   "verify_max_photos": 8,
-  "build_agents": [],
+  "build_agents": [
+    "workspace-ui",
+    "pipeline-core",
+    "integrations",
+    "evals",
+    "site-and-docs",
+    "verifier"
+  ],
   "notes": "Cloud model names confirmed from /v1beta/openai/models on 28 Nov 2026: gemini-4-carbon for Perceive and Verify, gemini-4-hydrogen for Listen and Map."
 }

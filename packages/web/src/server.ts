@@ -36,15 +36,18 @@ import {
 } from "../../providers/src/index.ts";
 import { drawnState, WORDMARK } from "./brand.ts";
 import { beforeYouLeave, dashboardHtml, designHtml, summarize, type VisitRecord } from "./dashboard.ts";
+import { PUBLIC_ROUTES, runRoutes, WORKSPACE_ROUTES, type RouteContext } from "./routes.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
-const VISITS = join(ROOT, "data", "visits");
+const DATA_DIR = process.env.JAGRO_DATA_DIR || join(ROOT, "data");
+const VISITS = join(DATA_DIR, "visits");
 const MAX_UPLOAD = 15 * 1024 * 1024;
 const argv = process.argv.slice(2);
 const PORT = Number(argv[argv.indexOf("--port") + 1]) || Number(process.env.PORT) || 4173;
 const OFFLINE = argv.includes("--offline");
 const isOffline = () => OFFLINE || process.env.JAGRO_OFFLINE === "1";
 const isDemo = () => argv.includes("--demo") || process.env.JAGRO_DEMO === "1";
+const isHostedDemo = () => process.env.JAGRO_HOSTED_DEMO === "1";
 // Local by default. Set HOST=0.0.0.0 only inside a container or behind your own access control: there is no sign-in.
 const HOST = process.env.HOST || "127.0.0.1";
 const isHosted = () => (HOST !== "127.0.0.1" && HOST !== "localhost") || process.env.JAGRO_HOSTED === "1";
@@ -536,6 +539,26 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
     const origin = req.headers.origin;
     if (origin && new URL(origin).host !== req.headers.host) return json(res, 403, { error: "That request came from another site and was refused." });
   }
+  const routeCtx: RouteContext = {
+    req,
+    res,
+    url,
+    path,
+    method,
+    root: ROOT,
+    dataDir: DATA_DIR,
+    visitsDir: VISITS,
+    isOffline: isOffline(),
+    isDemo: isDemo(),
+    isHosted: isHosted(),
+    isHostedDemo: isHostedDemo(),
+    send,
+    json,
+    redirect,
+    page,
+    readBody,
+  };
+  if (await runRoutes(PUBLIC_ROUTES, routeCtx)) return;
   const authEnabled = !isOffline() && vonageStatus({ hosted: isHosted(), demo: isDemo() }).enabled;
   if (path[0] === "login" && path.length === 1) {
     if (!authEnabled) return redirect(res, "/");
@@ -588,6 +611,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
       return json(res, 401, { error: "Sign in required." });
     }
   }
+  if (await runRoutes(WORKSPACE_ROUTES, routeCtx)) return;
   if (method === "GET" && path.length === 0) {
     const from = url.searchParams.get("from") ?? "";
     const to = url.searchParams.get("to") ?? "";

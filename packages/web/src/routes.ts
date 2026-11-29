@@ -1,0 +1,37 @@
+import type { IncomingMessage, ServerResponse } from "node:http";
+
+export interface RouteContext {
+  req: IncomingMessage;
+  res: ServerResponse;
+  url: URL;
+  path: string[];
+  method: string;
+  root: string;
+  dataDir: string;
+  visitsDir: string;
+  isOffline: boolean;
+  isDemo: boolean;
+  isHosted: boolean;
+  isHostedDemo: boolean;
+  send: (res: ServerResponse, status: number, body: string | Buffer, type?: string, extra?: Record<string, string>) => void;
+  json: (res: ServerResponse, status: number, data: unknown) => void;
+  redirect: (res: ServerResponse, to: string) => void;
+  page: (title: string, body: string, here?: string) => string;
+  readBody: (req: IncomingMessage) => Promise<Buffer>;
+}
+
+export type RouteHandler = (ctx: RouteContext) => Promise<boolean> | boolean;
+
+/** Unauthenticated routes checked before session auth (for example one-time upload links). */
+export const PUBLIC_ROUTES: RouteHandler[] = [];
+
+/** Workspace routes checked after session auth and before built-in routes. */
+export const WORKSPACE_ROUTES: RouteHandler[] = [];
+
+/** Run registered route handlers until one handles the request. */
+export async function runRoutes(handlers: RouteHandler[], ctx: RouteContext): Promise<boolean> {
+  for (const handler of handlers) {
+    if (await handler(ctx)) return true;
+  }
+  return false;
+}
