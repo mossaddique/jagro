@@ -138,10 +138,15 @@ export function beforeYouLeaveSpeech(filled: Filled): string {
 
   const flagLines = highFlags.map((f) => `High flag: ${cleanSentence(f.text)}`);
 
+  const compact = openItems.length > 6;
+  const maxItems = compact ? 4 : openItems.length;
+  const selectedItems = openItems.slice(0, maxItems);
+  const selectedFlags = compact ? flagLines.slice(0, 2) : flagLines;
+
   const openLines: string[] = [];
-  for (const { item } of openItems) {
+  for (const { item } of selectedItems) {
     if (item.type === "Image") {
-      const reason = item.reason ? ` ${cleanSentence(item.reason)}` : "";
+      const reason = !compact && item.reason ? ` ${cleanSentence(item.reason)}` : "";
       openLines.push(`Photo: take ${item.title}.${reason}`);
     } else if (item.status === "missing") {
       openLines.push(`Ask: ${cleanSentence(item.title)}`);
@@ -153,11 +158,14 @@ export function beforeYouLeaveSpeech(filled: Filled): string {
   }
 
   const parts: string[] = [countSentence];
-  if (flagLines.length > 0) {
-    parts.push(...flagLines);
+  if (selectedFlags.length > 0) {
+    parts.push(...selectedFlags);
   }
   if (openLines.length > 0) {
     parts.push(...openLines);
+  }
+  if (compact && openItems.length > maxItems) {
+    parts.push(`Plus ${openItems.length - maxItems} more open items in the checklist.`);
   }
 
   let topLabel = "";
