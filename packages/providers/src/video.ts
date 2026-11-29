@@ -3,6 +3,7 @@
  * Uploads video transiently, extracts transcript and still-frame moments,
  * counts 1 call against the daily model cap, and always deletes the remote file.
  */
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,6 +22,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 export const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
 const MAX_VIDEO_MOMENTS = 15;
 const MAX_MOMENTS_PER_SUBJECT = 2;
+const MAX_VIDEO_SEARCH_MATCHES = 5;
+const VIDEO_SESSION_TTL_MS = 20 * 60 * 1000;
 const DEFAULT_VIDEO_MODEL = "gemini-4-hydrogen";
 const DEFAULT_POLL_TIMEOUT_MS = 90_000;
 const DEFAULT_POLL_INTERVAL_MS = 1_000;
@@ -42,7 +45,44 @@ export type VideoReviewResult = {
   transcript: VideoTranscriptEntry[];
   moments: VideoMoment[];
   provider: "gemini";
+  videoSessionId?: string;
 };
+
+export type VideoSearchMatch = {
+  timeSeconds: number;
+  reason: string;
+};
+
+type RetainedVideoEntry = {
+  fileName: string;
+  fileUri: string;
+  mimeType: string;
+  apiKey: string;
+  filesBaseUrl: string;
+  interactionsUrl: string;
+  model: string;
+  timer: ReturnType<typeof setTimeout>;
+};
+
+const retainedVideoFiles = new Map<string, RetainedVideoEntry>();
+
+export const VIDEO_SEARCH_SCHEMA = {
+  type: "object",
+  required: ["matches"],
+  properties: {
+    matches: {
+      type: "array",
+      items: {
+        type: "object",
+        required: ["timeSeconds", "reason"],
+        properties: {
+          timeSeconds: { type: "number" },
+          reason: { type: "string" },
+        },
+      },
+    },
+  },
+} as const;
 
 export const VIDEO_REPLY_SCHEMA = {
   type: "object",
@@ -181,6 +221,35 @@ export function validateVideoReply(raw: unknown): VideoReviewResult {
   return { transcript, moments, provider: "gemini" };
 }
 
+/** Validates and normalizes up to 5 video search match replies. */
+export function validateVideoSearchReply(raw: unknown): VideoSearchMatch[] {
+  const parsed = typeof raw === "string" ? parseJson(raw) : raw;
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("Video search reply must be a JSON object.");
+  }
+  const obj = parsed as { matches?: unknown };
+  if (!Array.isArray(obj.matches)) {
+    throw new Error("Video search reply must contain a matches array.");
+  }
+
+  const matches: VideoSearchMatch[] = [];
+  for (const entry of obj.matches) {
+    if (matches.length >= MAX_VIDEO_SEARCH_MATCHES) break;
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+      throw new Error("Each video search match must be an object.");
+    }
+    const rec = entry as { timeSeconds?: unknown; reason?: unknown };
+    if (typeof rec.timeSeconds !== "number" || !Number.isFinite(rec.timeSeconds) || rec.timeSeconds < 0) {
+      throw new Error("Video search match timeSeconds must be a non-negative finite number.");
+    }
+    if (typeof rec.reason !== "string" || !rec.reason.trim()) {
+      throw new Error("Video search match reason must be a non-empty string.");
+    }
+    matches.push({ timeSeconds: rec.timeSeconds, reason: rec.reason.trim() });
+  }
+  return matches;
+}
+
 function normalizeVideoMime(mimeType: string): string {
   const base = mimeType.split(";")[0].trim().toLowerCase();
   const mapped = VIDEO_MIME_ALIASES[base];
@@ -276,14 +345,166 @@ function extractInteractionsText(payload: unknown): string {
   return fallback;
 }
 
+async function deleteRemoteFile(filesBaseUrl: string, fileName: string, apiKey: string): Promise<void> {
+  try {
+    await fetch(`${filesBaseUrl}/${fileName}`, {
+      method: "DELETE",
+      headers: { "x-goog-api-key": apiKey },
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch {}
+}
+
+type InteractionsCallOpts = {
+  interactionsUrl: string;
+  apiKey: string;
+  model: string;
+  fileUri: string;
+  mimeType: string;
+  prompt: string;
+  schema: object;
+  limits: { max_model_calls_per_day: number; max_retries: number };
+  actionLabel: string;
+};
+
+async function callVideoInteractions(opts: InteractionsCallOpts): Promise<string> {
+  const requestBody = JSON.stringify({
+    model: opts.model,
+    store: false,
+    input: [
+      { type: "video", uri: opts.fileUri, mime_type: opts.mimeType },
+      { type: "text", text: opts.prompt },
+    ],
+    response_format: {
+      type: "text",
+      mime_type: "application/json",
+      schema: opts.schema,
+    },
+  });
+
+  let lastError = "";
+  for (let attempt = 0; attempt <= opts.limits.max_retries; attempt++) {
+    if (!canMakeModelCall(opts.limits.max_model_calls_per_day)) {
+      throw new Error(
+        `Daily limit of ${opts.limits.max_model_calls_per_day} model calls reached. Nothing more was sent today. Saved visits remain available.`,
+      );
+    }
+    const release = reserveModelCall();
+    let res: Response;
+    try {
+      res = await fetch(opts.interactionsUrl, {
+        method: "POST",
+        headers: {
+          "x-goog-api-key": opts.apiKey,
+          "content-type": "application/json",
+          "Api-Revision": INTERACTIONS_API_REVISION,
+        },
+        body: requestBody,
+        signal: AbortSignal.timeout(180_000),
+      });
+    } catch (err) {
+      release();
+      const name = (err as Error).name;
+      if (name === "TimeoutError" || name === "AbortError") {
+        lastError = `The ${opts.actionLabel} service timed out.`;
+        if (attempt < opts.limits.max_retries) {
+          await new Promise((r) => setTimeout(r, 400 * 2 ** attempt));
+          continue;
+        }
+        throw new Error(`${lastError} Gave up after ${opts.limits.max_retries + 1} tries.`);
+      }
+      throw new Error(`The ${opts.actionLabel} service could not be reached. Check the connection.`);
+    }
+    release();
+    recordCompletedModelCall();
+
+    if (res.status === 429 || res.status === 503) {
+      lastError = `The ${opts.actionLabel} service answered ${res.status}.`;
+      if (attempt < opts.limits.max_retries) {
+        await new Promise((r) => setTimeout(r, 400 * 2 ** attempt));
+        continue;
+      }
+      throw new Error(`${lastError} Gave up after ${opts.limits.max_retries + 1} tries. Try again later.`);
+    }
+    if (!res.ok) {
+      const detail = (await res.text()).slice(0, 200);
+      throw new Error(`Walkthrough ${opts.actionLabel} failed with status ${res.status}: ${detail}`);
+    }
+
+    const payload = (await res.json()) as unknown;
+    const rawText = extractInteractionsText(payload);
+    if (!rawText) {
+      throw new Error(`The ${opts.actionLabel} call returned no content.`);
+    }
+    return rawText;
+  }
+
+  throw new Error(`${lastError} Gave up after ${opts.limits.max_retries + 1} tries. Try again later.`);
+}
+
+/**
+ * Releases a retained walkthrough video session, clearing its TTL timer and
+ * deleting the remote file from the Gemini Files API.
+ */
+export async function releaseWalkthroughVideo(videoSessionId: string): Promise<boolean> {
+  const id = typeof videoSessionId === "string" ? videoSessionId.trim() : "";
+  if (!id) return false;
+  const entry = retainedVideoFiles.get(id);
+  if (!entry) return false;
+  clearTimeout(entry.timer);
+  retainedVideoFiles.delete(id);
+  await deleteRemoteFile(entry.filesBaseUrl, entry.fileName, entry.apiKey);
+  return true;
+}
+
+/**
+ * Asks the retained walkthrough video for up to 5 moments matching a natural-language query,
+ * counting 1 call against the daily model cap.
+ */
+export async function askWalkthroughVideo(videoSessionId: string, query: string): Promise<VideoSearchMatch[]> {
+  const id = typeof videoSessionId === "string" ? videoSessionId.trim() : "";
+  if (!id) {
+    throw new Error("Video session ID is required.");
+  }
+  const trimmedQuery = typeof query === "string" ? query.trim() : "";
+  if (!trimmedQuery) {
+    throw new Error("Search query is required.");
+  }
+  const entry = retainedVideoFiles.get(id);
+  if (!entry) {
+    throw new Error("Walkthrough video session expired or was not found.");
+  }
+
+  loadEnv();
+  const limits = config().limits;
+  const prompt =
+    "Find up to 5 moments in this walkthrough video matching this search query: " +
+    JSON.stringify(trimmedQuery) +
+    ". Return only what is clearly visible or audible in the video. Each match needs timeSeconds and one short sentence reason. Return an empty matches list if nothing matches.";
+
+  const rawText = await callVideoInteractions({
+    interactionsUrl: entry.interactionsUrl,
+    apiKey: entry.apiKey,
+    model: entry.model,
+    fileUri: entry.fileUri,
+    mimeType: entry.mimeType,
+    prompt,
+    schema: VIDEO_SEARCH_SCHEMA,
+    limits,
+    actionLabel: "video search",
+  });
+  return validateVideoSearchReply(rawText);
+}
+
 /**
  * Uploads a walkthrough video to the Gemini Files API, waits until ACTIVE, calls the
  * Interactions API once against the daily model cap, validates the structured JSON reply,
- * and always deletes the remote file in a finally block.
+ * and deletes the remote file unless keepRemoteFile is true and analysis succeeds.
  */
 export async function analyzeWalkthroughVideo(
   videoBytes: Buffer,
   mimeType: string,
+  opts?: { keepRemoteFile?: boolean },
 ): Promise<VideoReviewResult> {
   if (!Buffer.isBuffer(videoBytes) || videoBytes.length === 0) {
     throw new Error("Video file is empty. Nothing was sent.");
@@ -365,6 +586,7 @@ export async function analyzeWalkthroughVideo(
   const fileName = normalizeRemoteFileName(uploadInfo.name);
   let fileUri = uploadInfo.uri;
   let fileState = uploadInfo.state;
+  let retained = false;
 
   try {
     // Step 3: Poll until remote file state reaches ACTIVE.
@@ -401,85 +623,43 @@ export async function analyzeWalkthroughVideo(
     }
 
     // Step 4: Call Interactions API once, counting against the daily cap.
-    const requestBody = JSON.stringify({
+    const rawText = await callVideoInteractions({
+      interactionsUrl,
+      apiKey,
       model,
-      store: false,
-      input: [
-        { type: "video", uri: fileUri, mime_type: normalizedMime },
-        { type: "text", text: promptText },
-      ],
-      response_format: {
-        type: "text",
-        mime_type: "application/json",
-        schema: VIDEO_REPLY_SCHEMA,
-      },
+      fileUri,
+      mimeType: normalizedMime,
+      prompt: promptText,
+      schema: VIDEO_REPLY_SCHEMA,
+      limits,
+      actionLabel: "video review",
     });
+    const result = validateVideoReply(rawText);
 
-    let lastError = "";
-    for (let attempt = 0; attempt <= limits.max_retries; attempt++) {
-      if (!canMakeModelCall(limits.max_model_calls_per_day)) {
-        throw new Error(
-          `Daily limit of ${limits.max_model_calls_per_day} model calls reached. Nothing more was sent today. Saved visits remain available.`,
-        );
-      }
-      const release = reserveModelCall();
-      let res: Response;
-      try {
-        res = await fetch(interactionsUrl, {
-          method: "POST",
-          headers: {
-            "x-goog-api-key": apiKey,
-            "content-type": "application/json",
-            "Api-Revision": INTERACTIONS_API_REVISION,
-          },
-          body: requestBody,
-          signal: AbortSignal.timeout(180_000),
-        });
-      } catch (err) {
-        release();
-        const name = (err as Error).name;
-        if (name === "TimeoutError" || name === "AbortError") {
-          lastError = "The video review service timed out.";
-          if (attempt < limits.max_retries) {
-            await new Promise((r) => setTimeout(r, 400 * 2 ** attempt));
-            continue;
-          }
-          throw new Error(`${lastError} Gave up after ${limits.max_retries + 1} tries.`);
-        }
-        throw new Error("The video review service could not be reached. Check the connection.");
-      }
-      release();
-      recordCompletedModelCall();
-
-      if (res.status === 429 || res.status === 503) {
-        lastError = `The video review service answered ${res.status}.`;
-        if (attempt < limits.max_retries) {
-          await new Promise((r) => setTimeout(r, 400 * 2 ** attempt));
-          continue;
-        }
-        throw new Error(`${lastError} Gave up after ${limits.max_retries + 1} tries. Try again later.`);
-      }
-      if (!res.ok) {
-        const detail = (await res.text()).slice(0, 200);
-        throw new Error(`Walkthrough video review failed with status ${res.status}: ${detail}`);
-      }
-
-      const payload = (await res.json()) as unknown;
-      const rawText = extractInteractionsText(payload);
-      if (!rawText) {
-        throw new Error("The video review call returned no content.");
-      }
-      return validateVideoReply(rawText);
+    if (opts?.keepRemoteFile === true) {
+      const videoSessionId = randomUUID();
+      const timer = setTimeout(() => {
+        void releaseWalkthroughVideo(videoSessionId);
+      }, VIDEO_SESSION_TTL_MS);
+      timer.unref?.();
+      retainedVideoFiles.set(videoSessionId, {
+        fileName,
+        fileUri,
+        mimeType: normalizedMime,
+        apiKey,
+        filesBaseUrl,
+        interactionsUrl,
+        model,
+        timer,
+      });
+      retained = true;
+      return { ...result, videoSessionId };
     }
 
-    throw new Error(`${lastError} Gave up after ${limits.max_retries + 1} tries. Try again later.`);
+    return result;
   } finally {
-    try {
-      await fetch(`${filesBaseUrl}/${fileName}`, {
-        method: "DELETE",
-        headers: { "x-goog-api-key": apiKey },
-        signal: AbortSignal.timeout(15_000),
-      });
-    } catch {}
+    if (!retained) {
+      await deleteRemoteFile(filesBaseUrl, fileName, apiKey);
+    }
   }
 }
