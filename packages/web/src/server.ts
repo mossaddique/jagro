@@ -102,7 +102,54 @@ async function getDemoVisits(): Promise<Map<string, DemoVisit>> {
   return cache;
 }
 
+function seedVisitsIfNeeded(): void {
+  mkdirSync(VISITS, { recursive: true });
+  const seedDir = process.env.JAGRO_SEED_DIR;
+  if (seedDir && existsSync(seedDir)) {
+    try {
+      for (const name of readdirSync(seedDir)) {
+        const srcSub = join(seedDir, name);
+        const dstSub = join(VISITS, name);
+        if (statSync(srcSub).isDirectory() && existsSync(join(srcSub, "checklist.json"))) {
+          if (!existsSync(dstSub)) {
+            cpSync(srcSub, dstSub, { recursive: true });
+          }
+          // Ensure filled.baseline.json exists alongside filled.json
+          const filledFile = join(dstSub, "filled.json");
+          const baselineFile = join(dstSub, "filled.baseline.json");
+          if (existsSync(filledFile) && !existsSync(baselineFile)) {
+            cpSync(filledFile, baselineFile);
+          }
+        }
+      }
+    } catch (e) {
+      console.error(`Warning seeding visits: ${(e as Error).message}`);
+    }
+  }
+}
+
+export function getAvailableChecklistTemplates(): { id: string; name: string; path: string }[] {
+  seedVisitsIfNeeded();
+  const templates: { id: string; name: string; path: string }[] = [];
+  const seedDir = process.env.JAGRO_SEED_DIR;
+  if (seedDir && existsSync(join(seedDir, "reonic-01", "checklist.json"))) {
+    templates.push({ id: "reonic-seed", name: "Reonic site visit (PV & Heat Pump)", path: join(seedDir, "reonic-01", "checklist.json") });
+  } else if (existsSync(join(VISITS, "reonic-01", "checklist.json"))) {
+    templates.push({ id: "reonic-visit", name: "Reonic site visit (PV & Heat Pump)", path: join(VISITS, "reonic-01", "checklist.json") });
+  }
+  const e17 = join(ROOT, "evals", "visits", "e17-pitch-conflict-reonic", "checklist.json");
+  if (existsSync(e17)) {
+    templates.push({ id: "reonic-e17", name: "Reonic custom acceptance (e17)", path: e17 });
+  }
+  const v01 = join(ROOT, "fixtures", "visits", "v01", "checklist.json");
+  if (existsSync(v01)) {
+    templates.push({ id: "standard-v01", name: "Standard PV site survey (v01)", path: v01 });
+  }
+  return templates;
+}
+
 function visitDir(id: string): string | null {
+  seedVisitsIfNeeded();
   const dir = join(VISITS, slug(id));
   if (slug(id) && existsSync(join(dir, "checklist.json"))) return dir;
   if (isDemo() && demoCache?.has(slug(id))) return demoCache.get(slug(id))!.dir;
@@ -146,7 +193,8 @@ ${components}
 
 /** Every visit in the workspace, with its result when it has one. */
 export function loadAll(): VisitRecord[] {
-  mkdirSync(VISITS, { recursive: true });
+  seedVisitsIfNeeded();
+
   const onDisk = readdirSync(VISITS).filter((v) => existsSync(join(VISITS, v, "checklist.json"))).sort().map((id) => {
     const f = join(VISITS, id, "filled.json");
     const filled = existsSync(f) ? (JSON.parse(readFileSync(f, "utf8")) as Filled) : null;
@@ -209,19 +257,41 @@ function visitsPage(notice = ""): string {
     }
     return `<tr><th scope="row"><a href="/visits/${esc(v.id)}">${esc(v.id)}</a></th><td>${esc(state)}</td></tr>`;
   }).join("");
+  const templates = getAvailableChecklistTemplates();
+  const templateSelect = templates.length
+    ? `<div class="field"><label for="template">Checklist template</label><select id="template" name="template">${templates.map((t, idx) => `<option value="${esc(t.id)}"${idx === 0 ? " selected" : ""}>${esc(t.name)}</option>`).join("")}<option value="__custom__">Upload a custom JSON file...</option></select></div><div class="field" id="custom-field" style="display:none"><label for="checklist">Checklist template (JSON)</label><input type="file" id="checklist" accept="application/json,.json"></div>`
+    : `<div class="field"><label for="checklist">Checklist template (JSON)</label><input type="file" id="checklist" accept="application/json,.json" required></div>`;
+
   return page("Jagro visits", `${notice ? `<p class="notice" role="status">${esc(notice)}</p>` : ""}
 <h1>Visits</h1><p class="note">${esc(modeLine())} Test visits pair ungrouped photos with a transcript and are not one real house.</p>
 ${rows ? `<div class="scroll"><table><thead><tr><th scope="col">Visit</th><th scope="col">State</th></tr></thead><tbody>${rows}</tbody></table></div>` : drawnState("no-visits", "No visits yet.", "Start one below, or load the seven made-up visits.")}
 <h2>Start a visit</h2>
-<form class="panel" id="new"><div class="field"><label for="name">Visit name</label><input type="text" id="name" name="name" required autocomplete="off"></div>
-<div class="field"><label for="checklist">Checklist template (JSON)</label><input type="file" id="checklist" accept="application/json,.json" required></div>
+<form class="panel" id="new"><div class="field"><label for="name">Visit name</label><input type="text" id="name" name="name" required autocomplete="off" placeholder="e.g. visit-01"></div>
+${templateSelect}
 <button class="primary" type="submit">Start visit</button> <span id="msg" role="status" class="muted"></span></form>
 <form method="post" action="/examples"><button type="submit">Load the seven made-up visits</button> <span class="muted">Fictional homes with saved results. No model call.</span></form>
 <script>
+const sel = document.getElementById("template");
+const customField = document.getElementById("custom-field");
+if (sel && customField) {
+  sel.addEventListener("change", () => {
+    customField.style.display = sel.value === "__custom__" ? "block" : "none";
+  });
+}
 document.getElementById("new").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const file = document.getElementById("checklist").files[0];
-  const res = await fetch("/visits?name=" + encodeURIComponent(document.getElementById("name").value), { method: "POST", body: await file.text() });
+  const name = document.getElementById("name").value;
+  const tVal = sel ? sel.value : "__custom__";
+  let body = "";
+  let url = "/visits?name=" + encodeURIComponent(name);
+  if (tVal === "__custom__") {
+    const file = document.getElementById("checklist").files[0];
+    if (!file) { document.getElementById("msg").textContent = "Choose a checklist JSON file."; return; }
+    body = await file.text();
+  } else {
+    url += "&template=" + encodeURIComponent(tVal);
+  }
+  const res = await fetch(url, { method: "POST", body: body || undefined });
   const out = await res.json();
   if (res.ok) location.href = "/visits/" + out.id; else document.getElementById("msg").textContent = out.error;
 });
@@ -356,7 +426,51 @@ function evidenceHtml(e: Evidence, id: string): string {
     const t = Math.floor(e.timeSeconds);
     return `<li class="ev"><span>Said at ${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}: "${esc(e.quote)}"</span></li>`;
   }
-  return `<li class="ev"><span>${e.type === "human" ? "Set by a person" : esc(e.ref)}</span></li>`;
+  return `<li class="ev"><span>${e.type === "human" ? "Decided by a person" : esc(e.ref)}</span></li>`;
+}
+
+function itemEvidenceHtml(evidenceList: Evidence[], id: string): string {
+  const seenPhotos = new Set<string>();
+  const photoEv: { ref: string; exists: boolean }[] = [];
+  const otherEv: Evidence[] = [];
+
+  for (const e of evidenceList) {
+    if (e.type === "photo") {
+      const ref = safeName(e.ref);
+      if (!seenPhotos.has(ref)) {
+        seenPhotos.add(ref);
+        const exists = existsSync(join(VISITS, id, "photos", ref));
+        photoEv.push({ ref: e.ref, exists });
+      }
+    } else {
+      otherEv.push(e);
+    }
+  }
+
+  const items: string[] = [];
+  if (photoEv.length > 0) {
+    if (photoEv.length === 1) {
+      const p = photoEv[0];
+      if (p.exists) {
+        items.push(`<li class="ev"><a href="/visits/${esc(id)}/photos/${esc(p.ref)}"><img src="/visits/${esc(id)}/photos/${esc(p.ref)}" alt="Photo ${esc(p.ref)}" loading="lazy"></a><span>Photo ${esc(p.ref)}</span></li>`);
+      } else {
+        items.push(`<li class="ev"><span>Photo ${esc(p.ref)}. Read earlier, file not kept here.</span></li>`);
+      }
+    } else {
+      const thumbs = photoEv.map((p) => p.exists
+        ? `<a href="/visits/${esc(id)}/photos/${esc(p.ref)}" title="Photo ${esc(p.ref)}"><img src="/visits/${esc(id)}/photos/${esc(p.ref)}" alt="Photo ${esc(p.ref)}" loading="lazy"></a>`
+        : `<span>Photo ${esc(p.ref)} (file not kept)</span>`
+      ).join("");
+      const names = photoEv.map((p) => esc(p.ref)).join(", ");
+      items.push(`<li class="ev"><div class="thumbs">${thumbs}</div><span>Photos: ${names}</span></li>`);
+    }
+  }
+
+  for (const e of otherEv) {
+    items.push(evidenceHtml(e, id));
+  }
+
+  return items.length ? `<ul>${items.join("")}</ul>` : `<span class="muted">No evidence</span>`;
 }
 
 function fixForm(id: string, itemId: string, item: FilledItem, source: Item | undefined): string {
@@ -387,13 +501,17 @@ function visitPage(id: string, dir: string, notice = ""): string {
     const count = (s: string) => answers.filter(([, i]) => i.status === s).length;
     const table = (rows: typeof all, anchor: string) => `<div class="scroll"><table><thead><tr><th scope="col">Item</th><th scope="col">Answer</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>${rows.map(([k, i]) => {
       const value = i.value === null || (Array.isArray(i.value) && !i.value.length) ? `<span class="muted">No answer</span>` : esc(Array.isArray(i.value) ? i.value.join(", ") : i.value);
-      const ev = i.evidence.length ? `<ul>${i.evidence.map((e) => evidenceHtml(e, id)).join("")}</ul>` : `<span class="muted">No evidence</span>`;
-      return `<tr id="${anchor}${esc(k)}"><th scope="row">${esc(i.title)}</th><td>${value}${i.reason ? `<p class="reason">${esc(i.reason)}</p>` : ""}${fixForm(id, k, i, source.get(k))}</td><td><span class="state ${STATUS[i.status].cls}">${STATUS[i.status].word}</span></td><td>${ev}</td></tr>`;
+      const isHumanDecided = i.evidence.some((e) => e.type === "human") || Boolean(filled.overrides && k in filled.overrides);
+      const statusBadge = isHumanDecided
+        ? `<span class="state ok">Decided by a person</span>`
+        : `<span class="state ${STATUS[i.status].cls}">${STATUS[i.status].word}</span>`;
+      return `<tr id="${anchor}${esc(k)}"><th scope="row">${esc(i.title)}</th><td>${value}${i.reason ? `<p class="reason">${esc(i.reason)}</p>` : ""}${fixForm(id, k, i, source.get(k))}</td><td>${statusBadge}</td><td>${itemEvidenceHtml(i.evidence, id)}</td></tr>`;
     }).join("")}</tbody></table></div>`;
     const flags = filled.flags.map((f, idx) => {
       const isSeen = Boolean(filled.seenFlags?.includes(f.rule) || filled.seenFlags?.includes(idx) || filled.seenFlags?.includes(String(idx)));
       const seenStatus = isSeen ? `<span class="state seen">Seen</span>` : `<form method="post" action="/visits/${esc(id)}/flags/seen" style="display:inline"><input type="hidden" name="rule" value="${esc(f.rule)}"><input type="hidden" name="index" value="${idx}"><button type="submit">Mark as seen</button></form>`;
-      return `<li><span class="state ${f.level === "high" ? "severe" : f.level === "medium" ? "mild" : "ok"}">${f.level === "high" ? "High" : f.level === "medium" ? "Medium" : "Low"}</span><div><p>${esc(f.text)}</p><ul>${f.evidence.map((e) => evidenceHtml(e, id)).join("")}</ul>${f.source ? `<p class="reason">Rule source: ${esc(f.source)}</p>` : ""}<div style="margin-top:var(--space-1)">${seenStatus}</div></div></li>`;
+      const sourceLink = f.source ? (/^https?:\/\//.test(f.source) ? `<a href="${esc(f.source)}" target="_blank" rel="noopener noreferrer">${esc(f.source)}</a>` : esc(f.source)) : "";
+      return `<li><span class="state ${f.level === "high" ? "severe" : f.level === "medium" ? "mild" : "ok"}">${f.level === "high" ? "High" : f.level === "medium" ? "Medium" : "Low"}</span><div><p>${esc(f.text)}</p>${itemEvidenceHtml(f.evidence, id)}${sourceLink ? `<p class="reason">Rule source: ${sourceLink}</p>` : ""}<div style="margin-top:var(--space-1)">${seenStatus}</div></div></li>`;
     }).join("");
     band = beforeYouLeave(filled);
     if (!isOffline() && !isDemo() && gradiumStatus().ok) {
@@ -405,6 +523,11 @@ function visitPage(id: string, dir: string, notice = ""): string {
 <h2>The whole checklist</h2>${table(all, "")}
 <h2>How this was produced</h2><div class="panel"><ul>${Object.entries(filled.stages).map(([k, v]) => `<li><strong>${esc(k)}</strong>: ${esc(v)}</li>`).join("")}</ul><p class="reason">Outside calls in the last run: ${filled.usage.model_calls} model, ${filled.usage.search_calls} search. <a href="/visits/${esc(id)}/filled.json">Download the filled checklist (JSON)</a></p></div>`;
   }
+  const hasBaseline = existsSync(join(dir, "filled.baseline.json")) || isHostedDemo();
+  const resetBtn = hasBaseline
+    ? `<form method="post" action="/visits/${esc(id)}/reset" style="display:inline"><button type="submit">Reset demo visit</button></form>`
+    : "";
+
   return page(`Visit ${id}`, `${notice ? `<p class="notice" role="status">${esc(notice)}</p>` : ""}
 <p><a href="/visits">All visits</a></p><h1>${esc(checklist.name ?? id)}</h1>
 ${band}${aloud}<p class="note">${esc(modeLine())}</p>
@@ -412,7 +535,8 @@ ${band}${aloud}<p class="note">${esc(modeLine())}</p>
 <div><label for="photos">Add photos</label><input type="file" id="photos" accept="image/*" multiple></div>
 <div><label for="transcript">${hasTranscript ? "Replace the transcript (JSON)" : "Add the transcript (JSON)"}</label><input type="file" id="transcript" accept="application/json,.json"></div>
 <form method="post" action="/visits/${esc(id)}/fill"><button class="primary" type="submit">Fill checklist</button></form>
-<a class="button" href="/visits/${esc(id)}/slots">Photo slots</a></div>
+<a class="button" href="/visits/${esc(id)}/slots">Photo slots</a>
+${resetBtn}</div>
 <p class="reason" id="msg" role="status">${photos.length} photo files${read > photos.length ? `, ${read} photos read earlier` : ""}, ${hasTranscript ? "transcript added" : "no transcript"}.</p>
 <div class="thumbs">${photos.map((f) => `<a href="/visits/${esc(id)}/photos/${esc(f)}"><img src="/visits/${esc(id)}/photos/${esc(f)}" alt="Photo ${esc(f)}" loading="lazy"></a>`).join("")}</div></div>
 ${result}
@@ -642,7 +766,18 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
     if (!id) return json(res, 400, { error: "Give the visit a name with letters or numbers." });
     if (existsSync(join(VISITS, id))) return json(res, 409, { error: `A visit named ${id} already exists. Nothing was changed.` });
     let checklist: Checklist;
-    try { checklist = JSON.parse((await readBody(req)).toString("utf8")); } catch { return json(res, 400, { error: "That file is not valid JSON. Nothing was saved." }); }
+    const templateId = url.searchParams.get("template");
+    const rawBody = (await readBody(req)).toString("utf8").trim();
+    if (templateId && !rawBody) {
+      const match = getAvailableChecklistTemplates().find((t) => t.id === templateId);
+      if (match && existsSync(match.path)) {
+        checklist = JSON.parse(readFileSync(match.path, "utf8")) as Checklist;
+      } else {
+        return json(res, 400, { error: "Unknown checklist template." });
+      }
+    } else {
+      try { checklist = JSON.parse(rawBody); } catch { return json(res, 400, { error: "That file is not valid JSON. Nothing was saved." }); }
+    }
     if (!Array.isArray(checklist?.blocks)) return json(res, 400, { error: "That file has no blocks, so it is not a checklist template. Nothing was saved." });
     mkdirSync(join(VISITS, id, "photos"), { recursive: true });
     writeFileSync(join(VISITS, id, "checklist.json"), JSON.stringify(checklist, null, 2));

@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { demoActionsHandler } from "./demo-actions.ts";
 
 export interface RouteContext {
   req: IncomingMessage;
@@ -26,7 +27,7 @@ export type RouteHandler = (ctx: RouteContext) => Promise<boolean> | boolean;
 export const PUBLIC_ROUTES: RouteHandler[] = [];
 
 /** Workspace routes checked after session auth and before built-in routes. */
-export const WORKSPACE_ROUTES: RouteHandler[] = [];
+export const WORKSPACE_ROUTES: RouteHandler[] = [demoActionsHandler];
 
 /** Run registered route handlers until one handles the request. */
 export async function runRoutes(handlers: RouteHandler[], ctx: RouteContext): Promise<boolean> {
