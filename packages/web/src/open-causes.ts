@@ -20,7 +20,8 @@ export async function openCausesRoute(ctx: RouteContext): Promise<boolean> {
     const form = new URLSearchParams((await readBody(req)).toString("utf8"));
     const id = form.get("id");
     if (id) undoLearnedMapping(id);
-    return redirect(res, "/insights");
+    redirect(res, "/insights");
+    return true;
   }
 
   if (method === "GET" && (path[0] === "open-causes" || path[0] === "insights") && path.length === 1) {
@@ -38,20 +39,23 @@ export async function openCausesRoute(ctx: RouteContext): Promise<boolean> {
       const file = join(getLedgerDir(), "ledger.jsonl");
       if (existsSync(file)) {
         const lines = readFileSync(file, "utf8").split("\n").filter(Boolean);
-        const map = new Map<string, { label: string; open: Set<string>; total: Set<string> }>();
+        const map = new Map<string, { label: string; byVisit: Map<string, boolean> }>();
         for (const l of lines) {
           try {
             const ev = JSON.parse(l);
             if (ev.type === "first_fill") {
               const f = ev as FirstFillEvent;
-              if (!map.has(f.itemId)) map.set(f.itemId, { label: f.label, open: new Set(), total: new Set() });
+              if (!map.has(f.itemId)) map.set(f.itemId, { label: f.label, byVisit: new Map() });
               const st = map.get(f.itemId)!;
-              st.total.add(f.visitId);
-              if (f.wasOpen) st.open.add(f.visitId);
+              st.label = f.label || st.label;
+              st.byVisit.set(f.visitId, Boolean(f.wasOpen));
             }
           } catch {}
         }
-        causes = [...map.entries()].map(([itemId, st]) => ({ itemId, label: st.label, openCount: st.open.size, totalCount: st.total.size })).filter(c => c.openCount > 0).sort((a, b) => b.openCount - a.openCount).slice(0, 100);
+        causes = [...map.entries()].map(([itemId, st]) => {
+          const openCount = [...st.byVisit.values()].filter(Boolean).length;
+          return { itemId, label: st.label, openCount, totalCount: st.byVisit.size };
+        }).filter(c => c.openCount > 0).sort((a, b) => b.openCount - a.openCount).slice(0, 100);
       }
     }
 
@@ -94,7 +98,8 @@ ${causes.length ? `<div class="scroll"><table><thead><tr><th>Item</th><th>Freque
 <h2>Learned term mappings</h2>
 ${rules.length ? `<div class="scroll"><table><thead><tr><th>Rule</th><th>Evidence</th><th>Status</th></tr></thead><tbody>${ruleRows}</tbody></table></div>` : `<p class="muted">No mappings learned yet.</p>`}`;
 
-    return send(res, 200, page("Insights", html, "/open-causes"), "text/html");
+    send(res, 200, page("Insights", html, "/open-causes"), "text/html");
+    return true;
   }
 
   return false;

@@ -12,7 +12,7 @@ import type { Checklist, Filled, Visit } from "../packages/pipeline/src/types.ts
 import { beforeYouLeaveSpeech } from "../packages/providers/src/gradium.ts";
 import { resetUsage } from "../packages/providers/src/index.ts";
 import { beforeYouLeave, itemSeriousnessRank, summarize, type VisitRecord } from "../packages/web/src/dashboard.ts";
-import { handle } from "../packages/web/src/server.ts";
+import { formatSectionHeading, handle } from "../packages/web/src/server.ts";
 import { DEFAULT_UPSTREAM_URL, resetUpstreamHealthCache } from "../packages/web/src/upstream-proxy.ts";
 
 const ROOT = join(import.meta.dirname, "..");
@@ -1424,9 +1424,9 @@ test("Still open tab shows Can I leave? house-only count, ready-band when house 
 
     await withEnv({ JAGRO_DEMO: "", JAGRO_BROWSER_STATE: "", JAGRO_HOSTED: "", JAGRO_OFFLINE: "1" }, async () => {
       const html = await (await fetch(`${baseUrl}/visits/${visitId}`)).text();
-      // Header shows total open (4), while house band counts ONLY the 2 house items
+      // Header shows total open (4), while house band counts both house (2) and office (2) items in words
       assert.match(html, /Still open \(4\)/);
-      assert.match(html, /<p class="can-leave-kicker"[^>]*>Can I leave\?<\/p><h2>Not yet\. 2 things to do before you leave\.<\/h2>/);
+      assert.match(html, /<p class="can-leave-kicker"[^>]*>Can I leave\?<\/p><h2>Not yet\. 2 things to do before you leave\. 2 more can wait for the office\.<\/h2>/);
       assert.match(html, /While you are at the house/);
       // Checklist section header deduplicates "PV: PV: ..."
       assert.doesNotMatch(html, /PV:\s*PV:/);
@@ -1456,11 +1456,137 @@ test("Still open tab shows Can I leave? house-only count, ready-band when house 
       writeFileSync(join(visitDir, "filled.json"), JSON.stringify(officeOnlyFilled, null, 2));
       const officeHtml = await (await fetch(`${baseUrl}/visits/${visitId}`)).text();
       assert.match(officeHtml, /Yes\. Nothing is open at the house\./);
-      assert.match(officeHtml, /Only office items remain below\./);
+      assert.match(officeHtml, /2 more can wait for the office below\./);
       assert.match(officeHtml, /For the office/);
     });
   } finally {
     server.close();
     rmSync(visitDir, { recursive: true, force: true });
+  }
+});
+
+test("conflict card never preselects unmentioned options or renders empty photo boxes, Insights deduplicates counts, formatSectionHeading dedups prefixes, and Office sign-in stays optional on public live", async () => {
+  assert.equal(formatSectionHeading("PV", "PV: Basic customer information"), "PV: Basic customer information");
+  assert.equal(formatSectionHeading("PV", "PV: PV: Basic customer information"), "PV: Basic customer information");
+  assert.equal(formatSectionHeading("Heat pump", "Indoor technical feasibility"), "Heat pump: Indoor technical feasibility");
+
+  const visitId = `test-fixes-v2-${Date.now()}`;
+  const visitDir = join(ROOT, "data", "visits", visitId);
+  const ledgerDir = join(ROOT, "data");
+  const ledgerFile = join(ledgerDir, "ledger.jsonl");
+  const prevLedger = existsSync(ledgerFile) ? readFileSync(ledgerFile, "utf8") : null;
+  cpSync(join(ROOT, "fixtures", "visits", "v01"), visitDir, { recursive: true });
+  const { server, baseUrl } = await startWebServer();
+
+  try {
+    const checklist: Checklist = {
+      name: "Conflict And Login Test",
+      blocks: [{
+        name: "PV",
+        segments: [{
+          name: "PV: PV: Roof planning",
+          items: [{
+            id: "q_tile",
+            type: "Radio",
+            title: "Tile type",
+            parts: [
+              { id: "p_beaver", text: "Beaver tail" },
+              { id: "p_frankfurt", text: "Frankfurt pan" },
+              { id: "p_other", text: "Other" },
+            ],
+          }],
+        }],
+      }],
+    };
+    writeFileSync(join(visitDir, "checklist.json"), JSON.stringify(checklist, null, 2));
+    const filled: Filled = {
+      visit: visitDir,
+      checklist: "Conflict And Login Test",
+      items: {
+        q_tile: {
+          title: "Tile type",
+          type: "Radio",
+          status: "conflict",
+          value: null,
+          partIds: [],
+          reason: "Sources disagree (transcript: slate; transcript: flat tile).",
+          evidence: [
+            { type: "transcript", segment: 0, timeSeconds: 10, quote: "Slate roof" },
+            { type: "transcript", segment: 1, timeSeconds: 20, quote: "Actually flat tile" },
+          ],
+        },
+      },
+      order: ["q_tile"],
+      flags: [],
+      overrides: {},
+      date: "2026-11-29",
+      stages: {},
+      usage: { model_calls: 0, search_calls: 0, cache_hits: 0 },
+    };
+    writeFileSync(join(visitDir, "filled.json"), JSON.stringify(filled, null, 2));
+
+    mkdirSync(ledgerDir, { recursive: true });
+    writeFileSync(
+      ledgerFile,
+      [
+        JSON.stringify({ type: "first_fill", visitId: "v-1", itemId: "item-dup", label: "Can scaffolding be put up?", wasOpen: true, ts: "2026-11-29T01:00:00Z" }),
+        JSON.stringify({ type: "first_fill", visitId: "v-1", itemId: "item-dup", label: "Can scaffolding be put up?", wasOpen: true, ts: "2026-11-29T02:00:00Z" }),
+        JSON.stringify({ type: "first_fill", visitId: "v-2", itemId: "item-dup", label: "Can scaffolding be put up?", wasOpen: false, ts: "2026-11-29T02:00:00Z" }),
+      ].join("\n") + "\n",
+    );
+
+    await withEnv({
+      JAGRO_DEMO: "",
+      JAGRO_BROWSER_STATE: "",
+      JAGRO_HOSTED: "1",
+      JAGRO_PUBLIC_LIVE: "1",
+      JAGRO_REQUIRE_AUTH: "",
+      JAGRO_OFFLINE: "",
+      CLICKHOUSE_URL: "",
+      VONAGE_API_KEY: "v-key",
+      VONAGE_API_SECRET: "v-secret",
+    }, async () => {
+      const visitHtml = await (await fetch(`${baseUrl}/visits/${visitId}`)).text();
+      assert.doesNotMatch(visitHtml, /PV:\s*PV:/);
+      assert.match(visitHtml, /<a href="\/login">Office sign-in<\/a>/);
+      const card = visitHtml.slice(visitHtml.indexOf('id="q_tile"'), visitHtml.indexOf('id="tab-checklist"'));
+      // Never preselect Beaver tail or render an empty photo box when no photo exists
+      assert.doesNotMatch(card, /<div class="thumbs"><\/div>/);
+      assert.doesNotMatch(card, /<strong>From the photos<\/strong>/);
+      assert.doesNotMatch(card, /<option value="p_beaver" selected>/);
+      assert.match(card, /<option value="" selected disabled>Choose an answer<\/option>/);
+
+      // Insights deduplicates repeated events per visit so openCount <= totalCount
+      const insightsHtml = await (await fetch(`${baseUrl}/open-causes`)).text();
+      assert.match(insightsHtml, /1 of 2 visits/);
+      assert.doesNotMatch(insightsHtml, /2 of 2 visits|2 of 1 visits/);
+
+      // Rest of app stays open without sign-in while /login works with registered-number notice
+      const homeRes = await fetch(`${baseUrl}/`, { redirect: "manual" });
+      assert.equal(homeRes.status, 200);
+      const loginHtml = await (await fetch(`${baseUrl}/login`)).text();
+      assert.match(loginHtml, /This demo account only delivers codes to its registered number\./);
+    });
+
+    // JAGRO_REQUIRE_AUTH=1 makes sign-in mandatory
+    await withEnv({
+      JAGRO_DEMO: "",
+      JAGRO_BROWSER_STATE: "",
+      JAGRO_HOSTED: "1",
+      JAGRO_PUBLIC_LIVE: "1",
+      JAGRO_REQUIRE_AUTH: "1",
+      JAGRO_OFFLINE: "",
+      VONAGE_API_KEY: "v-key",
+      VONAGE_API_SECRET: "v-secret",
+    }, async () => {
+      const gated = await fetch(`${baseUrl}/`, { redirect: "manual" });
+      assert.equal(gated.status, 302);
+      assert.equal(gated.headers.get("location"), "/login");
+    });
+  } finally {
+    server.close();
+    rmSync(visitDir, { recursive: true, force: true });
+    if (prevLedger !== null) writeFileSync(ledgerFile, prevLedger);
+    else rmSync(ledgerFile, { force: true });
   }
 });

@@ -10,6 +10,7 @@ import {
   clickhouseStatus,
   ensureClickHouseTables,
   escapeSql,
+  loadOpenCausesFromClickHouse,
   loadVisitsFromClickHouse,
   normalizeClickHouseUrl,
   queryClickHouse,
@@ -289,4 +290,17 @@ test("queryClickHouse retries on timeout or 502", async () => {
   nextResponse = null;
   const res = await p;
   assert.equal(res, "ok\n");
+});
+
+test("loadOpenCausesFromClickHouse deduplicates per visit and never returns openCount > totalCount", async () => {
+  nextResponse = {
+    status: 200,
+    body: `${JSON.stringify({ item_id: "i1", label: "Scaffolding?", openCount: 7, totalCount: 6 })}\n`,
+  };
+  const rows = await loadOpenCausesFromClickHouse();
+  const sql = recordedRequests[recordedRequests.length - 1]?.body ?? "";
+  assert.match(sql, /argMax\(was_open, ts\)/);
+  assert.match(sql, /GROUP BY visit_id, item_id/);
+  assert.equal(rows[0].totalCount, 6);
+  assert.ok(rows[0].openCount <= rows[0].totalCount);
 });

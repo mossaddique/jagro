@@ -2,7 +2,7 @@
 
 - Live app: [https://jagro.vercel.app](https://jagro.vercel.app)
 - Site: [https://jagro.vercel.app/site](https://jagro.vercel.app/site)
-- Demo video: PENDING
+- Demo video: [https://youtu.be/xp1PBJ1WUX8](https://youtu.be/xp1PBJ1WUX8)
 
 ## Partner technologies
 
@@ -10,11 +10,11 @@ Every external partner connects through isolated adapters in `packages/providers
 
 | Partner | Role | Works on the live app | Details |
 |---|---|---|---|
-| Gemini | Multimodal perception, spoken listening, and grounded verification | Yes | Live API calls with strict JSON schemas and disk cache; replaying cached visits costs 0 outside calls |
+| Gemini | Multimodal perception, spoken listening, audio transcription, and grounded verification | Yes | Live API calls with strict JSON schemas and disk cache; replaying cached visits costs 0 outside calls |
 | Tavily | Verified regulatory standards and technical norms lookup | No | Used offline/CLI for regulatory lookup (DIN VDE, TRGS, TAB); not called during live app requests |
 | Aikido | Repository security analysis and upload route security audit | No | Repository and upload route security audit; not called at runtime on the live app |
 | Gradium | Spoken readout of open items before leaving the site | Yes | Live text-to-speech readout at `Read aloud` (`POST /visits/:id/aloud`) with disk cache |
-| Vonage | Sign-in 2FA and homeowner SMS send | No | Sign-in 2FA and SMS send are disabled on the public live workspace; every slot provides a copyable `/u/:token` upload link and QR code |
+| Vonage | Two-factor SMS sign-in | Yes | Office sign-in link in the footer (`/login`) opens two-factor SMS verification and sends codes to this demo account's registered number while the rest of the app stays open; set `JAGRO_REQUIRE_AUTH=1` (or unset `JAGRO_PUBLIC_LIVE`) to make sign-in mandatory |
 | ClickHouse | Columnar event store for visits, evaluations, and Loop 3 ledger | Yes | Live event storage powering `/open-causes` and visit saves; local disk fallback |
 
 Built at Big Berlin Hack, 28 to 29 November 2026. Track: Site Visit Copilot (Reonic). Repository: [https://github.com/mossaddique/jagro](https://github.com/mossaddique/jagro).

@@ -13,10 +13,10 @@ import { fileURLToPath } from "node:url";
 import { partLabel } from "../../pipeline/src/checklist.ts";
 import { fill, loadConfig } from "../../pipeline/src/fill.ts";
 import { flag } from "../../pipeline/src/flags.ts";
-import { reconcile } from "../../pipeline/src/reconcile.ts";
+import { isGeneralContainedInSpecific, reconcile } from "../../pipeline/src/reconcile.ts";
 import type { Score } from "../../pipeline/src/score.ts";
 import { applyVerifyChecks, perceive, readTemplateMapping } from "../../pipeline/src/stages.ts";
-import type { Checklist, Evidence, Filled, FilledItem, Flag, Item } from "../../pipeline/src/types.ts";
+import type { Checklist, Evidence, Filled, FilledItem, Flag, Item, Part } from "../../pipeline/src/types.ts";
 import { loadVisit } from "../../pipeline/src/visit.ts";
 import { logLedgerEvent, learnMapping } from "../../pipeline/src/ledger.ts";
 import {
@@ -254,7 +254,7 @@ export function page(title: string, body: string, here = ""): string {
 ${tokens}
 ${components}
 </style></head><body><header><div><a class="brand" href="/" aria-label="Jagro">${WORDMARK}</a><nav aria-label="Main">${link("/", "Visits", here === "/" || here === "/visits" || here === "/new")}${link("/open-causes", "Insights", here === "/open-causes")}${link("/results", "How we test", here === "/results")}</nav></div></header><main>${body}
-<footer>Jagro flags what should be looked at. A qualified person decides.</footer></main></body></html>`;
+<footer><span>Jagro flags what should be looked at. A qualified person decides.</span><a href="/login">Office sign-in</a></footer></main></body></html>`;
 }
 
 /** Every visit in the workspace, with its result when it has one. */
@@ -293,8 +293,9 @@ function modeLine(fallback = false): string {
 function loginPage(error = "", phone = ""): string {
   return page(
     "Sign in",
-    `<h1>Sign in</h1>
+    `<h1>Office sign-in</h1>
 <p class="muted">Enter your phone number to receive a 6-digit verification code by SMS.</p>
+<p class="reason">This demo account only delivers codes to its registered number.</p>
 ${error ? `<p class="notice" role="alert">${esc(error)}</p>` : ""}
 <form class="panel" method="post" action="/login">
 <div class="field"><label for="phone">Phone number</label><input type="text" id="phone" name="phone" inputmode="tel" autocomplete="tel" placeholder="+491701234567" value="${esc(phone)}" required></div>
@@ -309,6 +310,7 @@ function verifyPage(requestId: string, phone = "", error = ""): string {
     "Verify code",
     `<h1>Enter verification code</h1>
 <p class="muted">${phone ? `Enter the 6-digit code sent to ${esc(phone)}.` : "Enter the 6-digit code sent to your phone."}</p>
+<p class="reason">This demo account only delivers codes to its registered number.</p>
 ${error ? `<p class="notice" role="alert">${esc(error)}</p>` : ""}
 <form class="panel" method="post" action="/verify">
 <input type="hidden" name="req" value="${esc(requestId)}">
@@ -921,22 +923,66 @@ function fixForm(id: string, itemId: string, item: FilledItem, source: Item | un
   if (item.type === "Image" || item.type === "Signature") return "";
   const parts = source?.parts ?? [];
   let control = `<input type="text" name="value" aria-label="Answer for ${esc(item.title)}" value="${esc(typeof item.value === "string" ? item.value : "")}">`;
-  if (item.type === "Radio" && parts.length) control = `<select name="value" required aria-label="Answer for ${esc(item.title)}">${item.partIds?.length ? "" : `<option value="">Choose an answer</option>`}${parts.map((p) => `<option value="${esc(p.id)}"${item.partIds?.includes(p.id) ? " selected" : ""}>${esc(partLabel(p))}</option>`).join("")}</select>`;
+  if (item.type === "Radio" && parts.length) {
+    const hasUniqueSelection = item.status !== "conflict" && Boolean(item.partIds?.length);
+    const placeholder = hasUniqueSelection ? "" : `<option value="" selected disabled>Choose an answer</option>`;
+    control = `<select name="value" required aria-label="Answer for ${esc(item.title)}">${placeholder}${parts.map((p) => `<option value="${esc(p.id)}"${hasUniqueSelection && item.partIds?.includes(p.id) ? " selected" : ""}>${esc(partLabel(p))}</option>`).join("")}</select>`;
+  }
   if (item.type === "Checkbox" && parts.length) control = parts.map((p) => `<label><input type="checkbox" name="value" value="${esc(p.id)}"${item.partIds?.includes(p.id) ? " checked" : ""}>${esc(partLabel(p))}</label>`).join("");
   return `<form class="fix" method="post" action="/visits/${esc(id)}/correct"><input type="hidden" name="item" value="${esc(itemId)}"><input type="hidden" name="kind" value="${esc(item.type)}"><input type="hidden" name="tab" value="${esc(tab)}">${control}<button type="submit" class="primary">Save</button></form>`;
 }
 
-function parseConflictParts(item: FilledItem): { photoVal: string; spokenVal: string; choices: string[] } {
+function parseConflictParts(item: FilledItem): {
+  photoVals: string[];
+  spokenVals: string[];
+  photoVal: string;
+  spokenVal: string;
+  choices: string[];
+  allSourceVals: string[];
+} {
   const reason = item.reason ?? "";
-  const pm = reason.match(/photo:\s*([^;)]+)/i);
-  const tm = reason.match(/transcript:\s*([^;)]+)/i);
-  const photoVal = pm ? pm[1].trim() : (typeof item.value === "string" ? item.value : "");
-  const spokenVal = tm ? tm[1].trim() : "";
+  const inner = reason.match(/Sources disagree \((.*)\)\.?$/i)?.[1] ?? "";
+  const photoVals: string[] = [];
+  const spokenVals: string[] = [];
+  for (const seg of inner.split(";")) {
+    const trimmed = seg.trim();
+    const pm = trimmed.match(/^photo:\s*(.+)$/i);
+    if (pm && !photoVals.includes(pm[1].trim())) photoVals.push(pm[1].trim());
+    const tm = trimmed.match(/^transcript:\s*(.+)$/i);
+    if (tm && !spokenVals.includes(tm[1].trim())) spokenVals.push(tm[1].trim());
+  }
+  const photoVal = photoVals[0] ?? (item.evidence.some((e) => e.type === "photo") && typeof item.value === "string" ? item.value : "");
+  const spokenVal = spokenVals[0] ?? "";
   const choices: string[] = [];
+  const allSourceVals: string[] = [];
+  for (const cand of [...spokenVals, ...photoVals]) {
+    if (cand && !allSourceVals.includes(cand)) allSourceVals.push(cand);
+  }
   for (const cand of [spokenVal, photoVal]) {
     if (cand && !choices.includes(cand)) choices.push(cand);
   }
-  return { photoVal, spokenVal, choices };
+  return { photoVals, spokenVals, photoVal, spokenVal, choices, allSourceVals };
+}
+
+function sourceMatchedParts(parts: Part[], sourceVals: string[]): Part[] {
+  if (!sourceVals.length) return [];
+  const out: Part[] = [];
+  for (const p of parts) {
+    const label = partLabel(p);
+    const lNorm = label.toLowerCase().trim();
+    const matchesSource = sourceVals.some((sv) => {
+      const sNorm = sv.toLowerCase().trim();
+      return (
+        lNorm === sNorm ||
+        (sNorm.length > 2 && lNorm.includes(sNorm)) ||
+        (lNorm.length > 2 && sNorm.includes(lNorm)) ||
+        isGeneralContainedInSpecific(sv, label) ||
+        isGeneralContainedInSpecific(label, sv)
+      );
+    });
+    if (matchesSource) out.push(p);
+  }
+  return out;
 }
 
 function isYesNoQuestion(item: FilledItem, source: Item | undefined): boolean {
@@ -1003,25 +1049,46 @@ function openCardHtml(
   }
 
   if (item.status === "conflict") {
-    const { photoVal, spokenVal, choices } = parseConflictParts(item);
+    const { photoVals, spokenVals, photoVal, spokenVal, choices, allSourceVals } = parseConflictParts(item);
     const photoRefs = item.evidence
       .filter((e): e is Extract<Evidence, { type: "photo" }> => e.type === "photo")
       .map((e) => e.ref)
       .filter((ref, idx, arr) => arr.indexOf(ref) === idx && existsSync(join(dir, "photos", safeName(ref))));
-    const photoThumbs = photoRefs.length
-      ? `<div class="thumbs">${photoRefs.slice(0, 3).map((ref) => `<a href="/visits/${esc(id)}/photos/${esc(ref)}" target="_blank" rel="noopener"><img src="/visits/${esc(id)}/photos/${esc(ref)}" alt="${esc(title)}" loading="lazy"></a>`).join("")}</div>`
-      : `<span class="muted">From the site photo</span>`;
-    const quoteEv = item.evidence.find((e): e is Extract<Evidence, { type: "transcript" }> => e.type === "transcript");
-    const quoteHtml = quoteEv
-      ? `<span>Said at ${Math.floor(quoteEv.timeSeconds / 60)}:${String(Math.floor(quoteEv.timeSeconds % 60)).padStart(2, "0")}: "${esc(quoteEv.quote)}"</span>`
-      : `<span class="muted">From the conversation</span>`;
+    const quoteEvs = item.evidence.filter((e): e is Extract<Evidence, { type: "transcript" }> => e.type === "transcript");
+
+    const sourcePanels: string[] = [];
+    if (photoRefs.length > 0 || photoVal) {
+      if (photoRefs.length >= 2 && quoteEvs.length === 0 && !spokenVal) {
+        photoRefs.slice(0, 3).forEach((ref, i) => {
+          const valLine = photoVals[i] ? `<strong>${esc(photoVals[i])}</strong>` : "";
+          sourcePanels.push(`<div class="conflict-source"><strong>From photo ${i + 1}</strong>${valLine}<div class="thumbs"><a href="/visits/${esc(id)}/photos/${esc(ref)}" target="_blank" rel="noopener"><img src="/visits/${esc(id)}/photos/${esc(ref)}" alt="${esc(title)}" loading="lazy"></a></div></div>`);
+        });
+      } else {
+        const thumbs = photoRefs.length > 0
+          ? `<div class="thumbs">${photoRefs.slice(0, 3).map((ref) => `<a href="/visits/${esc(id)}/photos/${esc(ref)}" target="_blank" rel="noopener"><img src="/visits/${esc(id)}/photos/${esc(ref)}" alt="${esc(title)}" loading="lazy"></a>`).join("")}</div>`
+          : "";
+        sourcePanels.push(`<div class="conflict-source"><strong>From the photos</strong>${photoVal ? `<strong>${esc(photoVal)}</strong>` : ""}${thumbs}</div>`);
+      }
+    }
+    if (quoteEvs.length > 0 || spokenVal) {
+      const quoteHtml = quoteEvs.length > 0
+        ? quoteEvs.map((q) => `<span>Said at ${Math.floor(q.timeSeconds / 60)}:${String(Math.floor(q.timeSeconds % 60)).padStart(2, "0")}: "${esc(q.quote)}"</span>`).join("")
+        : "";
+      sourcePanels.push(`<div class="conflict-source"><strong>From the conversation</strong>${spokenVal ? `<strong>${esc(spokenVal)}</strong>` : ""}${quoteHtml}</div>`);
+    }
 
     let actionButtons = "";
     const parts = source?.parts ?? [];
     if (item.type === "Radio" && parts.length) {
-      actionButtons = parts.map((p, idx) => `<form method="post" action="/visits/${esc(id)}/correct" style="display:inline"><input type="hidden" name="item" value="${esc(itemId)}"><input type="hidden" name="kind" value="Radio"><input type="hidden" name="tab" value="open"><input type="hidden" name="value" value="${esc(p.id)}"><button type="submit" class="${idx === 0 ? "primary" : ""}">${esc(partLabel(p))}</button></form>`).join("");
+      const matched = sourceMatchedParts(parts, allSourceVals);
+      if (matched.length > 0) {
+        actionButtons = matched.map((p) => `<form method="post" action="/visits/${esc(id)}/correct" style="display:inline"><input type="hidden" name="item" value="${esc(itemId)}"><input type="hidden" name="kind" value="Radio"><input type="hidden" name="tab" value="open"><input type="hidden" name="value" value="${esc(p.id)}"><button type="submit">${esc(partLabel(p))}</button></form>`).join("")
+          + ` <button type="button" class="link-btn row-change-btn" data-target="open-edit-${esc(itemId)}">Other</button><div id="open-edit-${esc(itemId)}" class="row-edit" hidden>${fixForm(id, itemId, item, source, "open")}</div>`;
+      } else {
+        actionButtons = fixForm(id, itemId, item, source, "open");
+      }
     } else if (choices.length) {
-      actionButtons = choices.map((c, idx) => `<form method="post" action="/visits/${esc(id)}/correct" style="display:inline"><input type="hidden" name="item" value="${esc(itemId)}"><input type="hidden" name="kind" value="${esc(item.type)}"><input type="hidden" name="tab" value="open"><input type="hidden" name="value" value="${esc(c)}"><button type="submit" class="${idx === 0 ? "primary" : ""}">${esc(c)}</button></form>`).join("")
+      actionButtons = choices.map((c) => `<form method="post" action="/visits/${esc(id)}/correct" style="display:inline"><input type="hidden" name="item" value="${esc(itemId)}"><input type="hidden" name="kind" value="${esc(item.type)}"><input type="hidden" name="tab" value="open"><input type="hidden" name="value" value="${esc(c)}"><button type="submit">${esc(c)}</button></form>`).join("")
         + ` <button type="button" class="link-btn row-change-btn" data-target="open-edit-${esc(itemId)}">Other</button><div id="open-edit-${esc(itemId)}" class="row-edit" hidden>${fixForm(id, itemId, item, source, "open")}</div>`;
     } else {
       actionButtons = fixForm(id, itemId, item, source, "open");
@@ -1030,11 +1097,8 @@ function openCardHtml(
     return `<div class="${cardCls}" id="${esc(itemId)}">
       <div class="row" style="justify-content:space-between;align-items:center"><span class="state mild">Sources disagree</span></div>
       <h3>${esc(title)}</h3>
-      <p class="muted">The photo and the conversation disagree. Choose the answer to keep.</p>
-      <div class="conflict-grid">
-        <div class="conflict-source"><strong>From the photos</strong>${photoVal ? `<strong>${esc(photoVal)}</strong>` : ""}${photoThumbs}</div>
-        <div class="conflict-source"><strong>From the conversation</strong>${spokenVal ? `<strong>${esc(spokenVal)}</strong>` : ""}${quoteHtml}</div>
-      </div>
+      <p class="muted">The sources disagree. Choose the answer to keep.</p>
+      ${sourcePanels.length ? `<div class="conflict-grid">${sourcePanels.join("")}</div>` : ""}
       <div class="row" style="gap:var(--space-1)">${actionButtons}</div>
     </div>`;
   }
@@ -1077,6 +1141,20 @@ function openCardHtml(
     <p class="muted">Not answered yet in the photos or conversation.</p>
     <div class="row" style="gap:var(--space-1)">${quickChoices}</div>
   </div>`;
+}
+
+/** Formats a checklist section heading without repeating a leading block or prefix label. */
+export function formatSectionHeading(blockName?: string, segName?: string): string {
+  const b = (blockName ?? "").trim();
+  const s = (segName ?? "").trim();
+  const segAlreadyPrefixed = Boolean(
+    s && b && (
+      s.toLowerCase().startsWith(b.toLowerCase()) ||
+      /^(PV|HP)\s*:/i.test(s)
+    ),
+  );
+  const raw = s && b && s !== b && !segAlreadyPrefixed ? `${b}: ${s}` : (s || b || "Checklist");
+  return raw.replace(/^([^:]+):\s*\1:\s*/i, "$1: ");
 }
 
 function checklistSectionTable(
@@ -1137,15 +1215,7 @@ function checklistSectionTable(
         segRows.push(`<tr id="${esc(item.id)}"><th scope="row">${esc(label)}</th><td>${answerCell}</td><td>${statusWord}</td><td>${evidenceCell}</td></tr>`);
       }
       if (segRows.length) {
-        const segAlreadyPrefixed = Boolean(
-          seg.name && block.name && (
-            seg.name.toLowerCase().startsWith(block.name.toLowerCase()) ||
-            /^(PV|HP)\s*:/i.test(seg.name)
-          ),
-        );
-        const heading = seg.name && block.name && seg.name !== block.name && !segAlreadyPrefixed
-          ? `${block.name}: ${seg.name}`
-          : (seg.name || block.name || "Checklist");
+        const heading = formatSectionHeading(block.name, seg.name);
         sections.push(`<section class="checklist-section"><h2>${esc(heading)}</h2><div class="scroll"><table><thead><tr><th scope="col">Question</th><th scope="col">Answer</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>${segRows.join("")}</tbody></table></div></section>`);
       }
     }
@@ -1205,7 +1275,7 @@ ${modeNote ? `<p class="note">${esc(modeNote)}</p>` : ""}
     <form method="post" action="/visits/${esc(id)}/fill"><button class="primary" type="submit">Fill checklist</button></form>
   </div>
   <p class="reason" id="msg" role="status">${photos.length} photos, ${hasTranscript ? "conversation added" : "no conversation yet"}.</p>
-  <div class="thumbs">${photos.map((f) => `<a href="/visits/${esc(id)}/photos/${esc(f)}" target="_blank" rel="noopener"><img src="/visits/${esc(id)}/photos/${esc(f)}" alt="Visit photo" loading="lazy"></a>`).join("")}</div>
+  ${photos.length ? `<div class="thumbs">${photos.map((f) => `<a href="/visits/${esc(id)}/photos/${esc(f)}" target="_blank" rel="noopener"><img src="/visits/${esc(id)}/photos/${esc(f)}" alt="Visit photo" loading="lazy"></a>`).join("")}</div>` : ""}
 </div>
 <script>
 const say = (t) => (document.getElementById("msg").textContent = t);
@@ -1273,12 +1343,14 @@ document.getElementById("transcript").addEventListener("change", (e) => send(e.t
   const siteEntries = openEntries.filter((e) => !isOfficeOnlyItem(e.item, filled));
   const officeEntries = openEntries.filter((e) => isOfficeOnlyItem(e.item, filled));
   const houseCount = siteEntries.length;
+  const officeCount = officeEntries.length;
+  const officeTail = officeCount > 0 ? ` ${officeCount} more can wait for the office.` : "";
   const renderCard = (e: { id: string; item: FilledItem }, office: boolean) =>
     openCardHtml(id, dir, e.id, e.item, filled, source.get(e.id), checklist, uploadSlot, uploadLink, req, office);
 
   const houseBlock = houseCount > 0
-    ? `<div class="band"><p class="can-leave-kicker" style="font-weight:700;margin:0 0 var(--space-1)">Can I leave?</p><h2>Not yet. ${houseCount} ${houseCount === 1 ? "thing" : "things"} to do before you leave.</h2><p style="margin-bottom:var(--space-2)">While you are at the house, deal with these before you drive away.</p>${siteEntries.map((e) => renderCard(e, false)).join("")}</div>`
-    : `<div class="ready-band"><p class="can-leave-kicker" style="font-weight:700;margin:0 0 var(--space-1);color:var(--ok)">Can I leave?</p><h2>Yes. Nothing is open at the house.</h2><p>${openCount === 0 ? `Nothing left open. You can leave. ${filledCount} of ${answers.length} answers filled, each with its evidence.` : `${filledCount} of ${answers.length} answers filled. Only office items remain below.`}</p><button type="button" class="primary" data-switch-tab="checklist">Review the checklist</button></div>`;
+    ? `<div class="band"><p class="can-leave-kicker" style="font-weight:700;margin:0 0 var(--space-1)">Can I leave?</p><h2>Not yet. ${houseCount} ${houseCount === 1 ? "thing" : "things"} to do before you leave.${officeTail}</h2><p style="margin-bottom:var(--space-2)">While you are at the house, deal with these before you drive away.</p>${siteEntries.map((e) => renderCard(e, false)).join("")}</div>`
+    : `<div class="ready-band"><p class="can-leave-kicker" style="font-weight:700;margin:0 0 var(--space-1);color:var(--ok)">Can I leave?</p><h2>Yes. Nothing is open at the house.</h2><p>${openCount === 0 ? `Nothing left open. You can leave. ${filledCount} of ${answers.length} answers filled, each with its evidence.` : `${filledCount} of ${answers.length} answers filled. ${officeCount} more can wait for the office below.`}</p><button type="button" class="primary" data-switch-tab="checklist">Review the checklist</button></div>`;
   const officeBlock = officeEntries.length
     ? `<h2>For the office</h2><p class="muted" style="margin-bottom:var(--space-2)">Paperwork and registration items that do not need a return trip.</p>${officeEntries.map((e) => renderCard(e, true)).join("")}`
     : "";
@@ -1573,9 +1645,10 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
     isFallback = true;
   }
   if (await runRoutes(PUBLIC_ROUTES, routeCtx)) return;
-  const authEnabled = !isOffline() && !isHostedDemo() && !isPublicLive() && vonageStatus({ hosted: isHosted(), demo: isDemo() || isHostedDemo() }).enabled;
+  const authMandatory = !isOffline() && !isHostedDemo() && (process.env.JAGRO_REQUIRE_AUTH === "1" || !isPublicLive()) && vonageStatus({ hosted: isHosted(), demo: isDemo() || isHostedDemo() }).enabled;
+  const signInAvailable = authMandatory || (!isOffline() && !isDemo() && vonageStatus({ hosted: true, demo: false }).enabled);
   if (path[0] === "login" && path.length === 1) {
-    if (!authEnabled) return redirect(res, "/");
+    if (!signInAvailable) return redirect(res, "/");
     if (method === "GET") return send(res, 200, loginPage());
     if (method === "POST") {
       const form = new URLSearchParams((await readBody(req)).toString("utf8"));
@@ -1591,7 +1664,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
     return send(res, 405, "That action is not available here.", "text/plain");
   }
   if (path[0] === "verify" && path.length === 1) {
-    if (!authEnabled) return redirect(res, "/");
+    if (!signInAvailable) return redirect(res, "/");
     if (method === "GET") {
       return send(res, 200, verifyPage(url.searchParams.get("req") ?? "", url.searchParams.get("phone") ?? ""));
     }
@@ -1618,7 +1691,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
     return send(res, 405, "That action is not available here.", "text/plain");
   }
   const isPublicAsset = path.join("/") === "favicon.svg" || (path[0] === "design" && path[1] === "fonts");
-  if (authEnabled && !isPublicAsset) {
+  if (authMandatory && !isPublicAsset) {
     const session = verifySession(req.headers.cookie ?? "", getSessionSecret());
     if (!session) {
       if (method === "GET") return send(res, 302, "", "text/plain", { location: "/login" });

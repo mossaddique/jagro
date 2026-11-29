@@ -282,14 +282,23 @@ export async function loadOpenCausesFromClickHouse(): Promise<{ itemId: string; 
   const sql = `
     SELECT
       item_id,
-      any(label) AS label,
-      sum(was_open) AS openCount,
-      count(distinct visit_id) AS totalCount
-    FROM jagro_item_events
-    WHERE event_type = 'first_fill'
+      any(latest_label) AS label,
+      toUInt32(sum(latest_was_open)) AS openCount,
+      toUInt32(count()) AS totalCount
+    FROM (
+      SELECT
+        visit_id,
+        item_id,
+        argMax(label, ts) AS latest_label,
+        if(argMax(was_open, ts) > 0, 1, 0) AS latest_was_open
+      FROM jagro_item_events
+      WHERE event_type = 'first_fill'
+        AND visit_id NOT LIKE 'live-proof-%'
+      GROUP BY visit_id, item_id
+    )
     GROUP BY item_id
     HAVING openCount > 0
-    ORDER BY openCount DESC
+    ORDER BY openCount DESC, label ASC
     LIMIT 100
     FORMAT JSONEachRow
   `;
@@ -297,7 +306,9 @@ export async function loadOpenCausesFromClickHouse(): Promise<{ itemId: string; 
   if (!text.trim()) return [];
   return text.trim().split("\n").map(l => {
     const row = JSON.parse(l);
-    return { itemId: row.item_id, label: row.label, openCount: Number(row.openCount), totalCount: Number(row.totalCount) };
+    const totalCount = Number(row.totalCount);
+    const openCount = Math.min(Number(row.openCount), totalCount);
+    return { itemId: row.item_id, label: row.label, openCount, totalCount };
   });
 }
 

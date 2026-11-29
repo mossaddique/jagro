@@ -28,6 +28,41 @@ const squash = (s: unknown) => String(s).toLowerCase().replace(/\s+/g, "");
 const lower = (s: unknown) => String(s).toLowerCase();
 const titleHas = (title: string | undefined, needles: string[]) => needles.some((n) => lower(title ?? "").includes(n));
 
+const NEUTRAL_FILLERS = new Set(["the", "a", "an", "some", "normal", "standard", "regular", "ordinary"]);
+const NEGATION_WORDS = new Set(["no", "not", "none", "without", "never"]);
+
+function contentWords(raw: string): string[] {
+  return raw
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .split(/\s+/)
+    .map((w) => (w.length > 3 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w))
+    .filter((w) => w && !NEUTRAL_FILLERS.has(w));
+}
+
+function numericTokens(raw: string): string[] {
+  return raw.match(/\d+(?:\.\d+)?/g) ?? [];
+}
+
+/** True when a general answer (for example "concrete tiles") is wholly contained in a more specific one (for example "Frankfurt pan concrete tiles"). */
+export function isGeneralContainedInSpecific(generalRaw: string, specificRaw: string, specificLabel = ""): boolean {
+  const gWords = contentWords(generalRaw);
+  const sWords = contentWords(`${specificRaw} ${specificLabel}`);
+  if (gWords.length === 0 || sWords.length === 0) return false;
+  const gNeg = gWords.filter((w) => NEGATION_WORDS.has(w));
+  const sNeg = sWords.filter((w) => NEGATION_WORDS.has(w));
+  if (gNeg.join(",") !== sNeg.join(",")) return false;
+  const gNums = numericTokens(generalRaw);
+  const sNums = numericTokens(`${specificRaw} ${specificLabel}`);
+  if (gNums.length > 0 && sNums.length > 0 && gNums.join(",") !== sNums.join(",")) return false;
+  const sSet = new Set(sWords);
+  if (gWords.every((w) => sSet.has(w))) return true;
+  const gCompact = squash(gWords.join(" "));
+  const sCompact = squash(sWords.join(" "));
+  return gCompact.length >= 3 && sCompact.includes(gCompact);
+}
+
 function sourceId(e: Evidence): string {
   if (e.type === "photo") return `photo:${e.ref}`;
   if (e.type === "transcript") return `transcript:${e.segment}`;
@@ -119,7 +154,18 @@ function answerRadio(item: Item, choice: Choice, facts: Fact[], threshold: numbe
       bySource.set(sid, c);
     }
   }
-  const cands = [...bySource.values()];
+  const rawValues = [...bySource.values()];
+  // A general term that is wholly contained inside a specific mapped observation (e.g. "concrete tiles" vs "Frankfurt pan concrete tiles") is agreement, not a conflict.
+  const cands = rawValues.map((c) => {
+    const specific = rawValues.find((sp) => {
+      if (sp === c || !sp.part) return false;
+      if (c.part && c.part.id === sp.part.id) return false;
+      const cContainedInSp = isGeneralContainedInSpecific(c.raw, sp.raw, partLabel(sp.part));
+      const spContainedInC = c.part ? isGeneralContainedInSpecific(sp.raw, c.raw, partLabel(c.part)) : false;
+      return cContainedInSp && (!spContainedInC || !c.part);
+    });
+    return specific ? { ...c, part: specific.part } : c;
+  });
   const evidence = uniqueEvidence(cands.flatMap((c) => c.learnedEvidence ? [c.fact.evidence, c.learnedEvidence] : [c.fact.evidence]));
   const targets = new Set(cands.map((c) => (c.part ? c.part.id : `unmapped:${lower(c.raw)}`)));
   const real = cands.filter((c) => c.part);
@@ -257,7 +303,12 @@ function answerFreetext(item: Item, facts: Fact[], mapping: Mapping, threshold: 
       };
     }
   } else {
-    const distinct = [...new Set(cands.map((c) => lower(String(c.value).trim())))];
+    const nonSubsumed = cands.filter((c) => !cands.some((sp) =>
+      sp !== c &&
+      isGeneralContainedInSpecific(String(c.value), String(sp.value)) &&
+      !isGeneralContainedInSpecific(String(sp.value), String(c.value)),
+    ));
+    const distinct = [...new Set((nonSubsumed.length ? nonSubsumed : cands).map((c) => lower(String(c.value).trim())))];
     if (cands.length >= 2 && distinct.length > 1) {
       if (rule.fact === "meter_number" && facts.some((f) => f.key === "meters_merge" && f.value === true)) {
         const vals = [...new Set(cands.map((c) => String(c.value).trim()))];
@@ -270,6 +321,15 @@ function answerFreetext(item: Item, facts: Fact[], mapping: Mapping, threshold: 
       return {
         ...base(item), value: String(top.value), status: "conflict", evidence, confidence: top.confidence,
         reason: `Sources disagree (${said}).`, mapping: rule.id,
+      };
+    }
+    const agreedTop = [...(nonSubsumed.length ? nonSubsumed : cands)].sort((a, b) => b.confidence - a.confidence)[0];
+    if (agreedTop && agreedTop !== top) {
+      const allHedged = cands.every((c) => c.hedged);
+      const sure = agreedTop.confidence >= threshold && !allHedged;
+      return {
+        ...base(item), value: String(agreedTop.value), status: sure ? "filled" : "needs human", evidence, confidence: agreedTop.confidence,
+        reason: sure ? undefined : allHedged ? "The only source is a guess." : "Low confidence in the only source.", mapping: rule.id,
       };
     }
   }

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { walk } from "../packages/pipeline/src/checklist.ts";
 import { fill, loadConfig } from "../packages/pipeline/src/fill.ts";
 import { flag } from "../packages/pipeline/src/flags.ts";
-import { reconcile } from "../packages/pipeline/src/reconcile.ts";
+import { isGeneralContainedInSpecific, reconcile } from "../packages/pipeline/src/reconcile.ts";
 import { applyVerifyChecks } from "../packages/pipeline/src/stages.ts";
 import type { Checklist, Fact, FilledItem, Visit } from "../packages/pipeline/src/types.ts";
 
@@ -257,4 +257,26 @@ test("gravel and membrane flat roofs map to Other without conflicting with match
   ]), mapping);
   assert.equal(items.t.status, "filled");
   assert.equal(items.t.value, "Other");
+});
+
+test("general term contained in specific observation agrees rather than raising false conflict", () => {
+  const { mapping } = loadConfig();
+  const list = one([radio("t", "Tile type", ["Beaver tail", "Flat tile", "Pantile", "Frankfurt pan", "Other"])]);
+  assert.equal(isGeneralContainedInSpecific("concrete tiles", "Frankfurt pan concrete tiles", "Frankfurt pan"), true);
+  assert.equal(isGeneralContainedInSpecific("clay tiles", "corrugated fibre cement sheets", "Other"), false);
+  assert.equal(isGeneralContainedInSpecific("28 degrees", "45 degrees"), false);
+
+  const agreed = reconcile(visit(list, [
+    photoFact("roof_covering", "Frankfurt pan concrete tiles", 0.9),
+    saidFact("roof_covering", "concrete tiles", 0.9),
+  ]), mapping);
+  assert.equal(agreed.items.t.status, "filled");
+  assert.equal(agreed.items.t.value, "Frankfurt pan");
+  assert.equal(agreed.items.t.evidence.length, 2);
+
+  const realConflict = reconcile(visit(list, [
+    photoFact("roof_covering", "Frankfurt pan concrete tiles", 0.9),
+    saidFact("roof_covering", "beaver tail clay tiles", 0.9),
+  ]), mapping);
+  assert.equal(realConflict.items.t.status, "conflict");
 });
