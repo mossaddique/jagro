@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Filled, FilledItem } from "../../pipeline/src/types.ts";
-import { config, countCacheHit, countModelCall, getUsage, loadEnv } from "./index.ts";
+import { canMakeModelCall, config, countCacheHit, getUsage, loadEnv, recordCompletedModelCall, reserveModelCall } from "./index.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 
@@ -259,10 +259,10 @@ export async function synthesizeSpeech(
   let lastError = "";
 
   for (let attempt = 0; attempt <= limits.max_retries; attempt++) {
-    if (getUsage().model_calls >= limits.max_model_calls_per_day) {
-      throw new Error(`Cap of ${limits.max_model_calls_per_day} model calls reached. Nothing more was sent.`);
+    if (!canMakeModelCall(limits.max_model_calls_per_day)) {
+      throw new Error(`Daily limit of ${limits.max_model_calls_per_day} model calls reached. Nothing more was sent today. Saved visits remain available.`);
     }
-    countModelCall();
+    const release = reserveModelCall();
 
     let res: Response;
     try {
@@ -280,8 +280,11 @@ export async function synthesizeSpeech(
         }),
       });
     } catch {
+      release();
       throw new Error(`The Gradium service at ${status.baseUrl} could not be reached.`);
     }
+    release();
+    recordCompletedModelCall();
 
     if (res.status === 429 || res.status === 503) {
       lastError = `The Gradium service answered ${res.status}.`;

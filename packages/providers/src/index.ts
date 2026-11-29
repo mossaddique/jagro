@@ -5,7 +5,7 @@
  * llama.cpp server on this machine in local mode.
  */
 import { createHash } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Usage } from "../../pipeline/src/types.ts";
@@ -17,6 +17,68 @@ type Endpoint = { baseUrl: string; keyEnv: string; listenStyle?: "whole" | "pair
 type Config = { mode: string; endpoints: Record<string, Endpoint>; limits: { max_model_calls_per_day: number; max_search_calls_per_day: number; max_retries: number }; verify_max_photos: number };
 
 const usage: Usage = { model_calls: 0, search_calls: 0, cache_hits: 0 };
+let inFlightModelCalls = 0;
+
+function quotaFilePath(): string {
+  return process.env.JAGRO_QUOTA_FILE || join(process.env.JAGRO_DATA_DIR || join(ROOT, "data"), "quota.json");
+}
+
+function shouldPersistQuota(): boolean {
+  return !process.env.NODE_TEST_CONTEXT || Boolean(process.env.JAGRO_QUOTA_FILE);
+}
+
+function todayUtc(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function readPersistedDailyCalls(): number {
+  if (!shouldPersistQuota()) return 0;
+  const file = quotaFilePath();
+  if (!existsSync(file)) return 0;
+  try {
+    const parsed = JSON.parse(readFileSync(file, "utf8")) as { date?: string; model_calls?: number };
+    if (parsed.date === todayUtc() && typeof parsed.model_calls === "number" && Number.isFinite(parsed.model_calls)) {
+      return parsed.model_calls;
+    }
+  } catch {}
+  return 0;
+}
+
+/** Total model calls counted today across restarts when disk quota tracking is active. */
+export function getDailyModelCalls(): number {
+  return shouldPersistQuota() ? Math.max(usage.model_calls, readPersistedDailyCalls()) : usage.model_calls;
+}
+
+/** Checks whether another model call fits under today's global daily limit. */
+export function canMakeModelCall(limit: number): boolean {
+  return getDailyModelCalls() + inFlightModelCalls < limit;
+}
+
+/** Reserves an in-flight model call slot and returns a release callback. */
+export function reserveModelCall(): () => void {
+  inFlightModelCalls += 1;
+  let released = false;
+  return () => {
+    if (!released) {
+      released = true;
+      inFlightModelCalls = Math.max(0, inFlightModelCalls - 1);
+    }
+  };
+}
+
+/** Records a completed model call in process usage and persists today's counter to disk. */
+export function recordCompletedModelCall(): void {
+  usage.model_calls += 1;
+  if (!shouldPersistQuota()) return;
+  const file = quotaFilePath();
+  try {
+    mkdirSync(dirname(file), { recursive: true });
+    const next = readPersistedDailyCalls() + 1;
+    const tmp = `${file}.${process.pid}.tmp`;
+    writeFileSync(tmp, JSON.stringify({ date: todayUtc(), model_calls: next }, null, 2));
+    renameSync(tmp, file);
+  } catch {}
+}
 
 /** Call counts for this process. Every command prints them. */
 export function getUsage(): Usage {
@@ -93,14 +155,19 @@ async function post(stage: Stage, ep: { baseUrl: string; key: string }, body: st
   const limits = config().limits;
   let lastError = "";
   for (let attempt = 0; attempt <= limits.max_retries; attempt++) {
-    if (usage.model_calls >= limits.max_model_calls_per_day) throw new Error(`Cap of ${limits.max_model_calls_per_day} model calls reached. Nothing more was sent. Raise it in config/models.json if this is expected.`);
+    if (!canMakeModelCall(limits.max_model_calls_per_day)) {
+      throw new Error(`Daily limit of ${limits.max_model_calls_per_day} model calls reached. Nothing more was sent today. Saved visits remain available.`);
+    }
+    const release = reserveModelCall();
     let res: Response;
     try {
       res = await fetch(`${ep.baseUrl}/chat/completions`, { method: "POST", headers: { "content-type": "application/json", ...(ep.key ? { authorization: `Bearer ${ep.key}` } : {}) }, body });
     } catch {
+      release();
       throw new Error(`The model service at ${ep.baseUrl} could not be reached for the ${stage} stage. Check the connection, or that the local server is running.`);
     }
-    usage.model_calls += 1;
+    release();
+    recordCompletedModelCall();
     if (res.status === 429 || res.status === 503) {
       lastError = `The model service answered ${res.status}.`;
       await new Promise((r) => setTimeout(r, 400 * 2 ** attempt));

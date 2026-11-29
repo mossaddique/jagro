@@ -114,7 +114,7 @@ These are already plain and complete. Keep them.
 
 | Where | Old | New |
 |---|---|---|
-| server, `readBody` | That file is larger than 15 MB. Nothing was saved. | Same |
+| server, `readBody` | That file is larger than 10 MB. Nothing was saved. | Same |
 | server, `handle` | That request came from another site and was refused. | Same |
 | server, `handle` | Give the visit a name with letters or numbers. | Same |
 | server, `handle` | A visit named {id} already exists. Nothing was changed. | Same |

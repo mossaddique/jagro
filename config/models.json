@@ -26,7 +26,7 @@
     }
   },
   "limits": {
-    "max_model_calls_per_day": 400,
+    "max_model_calls_per_day": 300,
     "max_search_calls_per_day": 30,
     "max_retries": 2
   },

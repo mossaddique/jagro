@@ -62,7 +62,13 @@ export function summarize(visits: VisitRecord[]): Summary {
     waiting += open; totalItems += items.length; calls += v.filled.usage.model_calls; cacheReads += v.filled.usage.cache_hits;
     rows.push({ id: v.id, name: v.filled.checklist, date: vDate, state: unseenHigh ? "High flag" : open ? "Needs review" : "Ready to plan", high: unseenHigh, open, counts, calls: v.filled.usage.model_calls });
   }
-  rows.sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state) || b.high - a.high || b.open - a.open || a.id.localeCompare(b.id));
+  rows.sort((a, b) =>
+    (a.id === "reonic-01" ? -1 : b.id === "reonic-01" ? 1 : 0) ||
+    ORDER.indexOf(a.state) - ORDER.indexOf(b.state) ||
+    b.high - a.high ||
+    b.open - a.open ||
+    a.id.localeCompare(b.id),
+  );
   const filledRows = rows.filter((r) => r.state !== "Not filled");
   return {
     rows, filledVisits: filledRows.length, ready: filledRows.filter((r) => r.state === "Ready to plan").length, highFlag: filledRows.filter((r) => r.state === "High flag").length, waiting, totalItems,
@@ -255,7 +261,7 @@ ${spec("Evidence", "Beside the answer, in the same row: the photo or the exact w
 ${spec("Form fields", "Label above, 16px text, 44px tall.", `<div class="field"><label for="ds-name">Visit name</label><input type="text" id="ds-name" value="Birch Lane 14"></div><form class="fix" onsubmit="return false"><select aria-label="Example answer"><option>Pantile</option><option>Other</option></select><button type="button">Save answer</button></form>`)}
 ${spec("Filter bar", "Date range filter for queues and lists.", `<form class="filter-bar" onsubmit="return false"><div class="field"><label for="ds-from">From</label><input type="date" id="ds-from" value="2026-11-01"></div><div class="field"><label for="ds-to">To</label><input type="date" id="ds-to" value="2026-11-30"></div><button type="button">Filter</button></form>`)}
 ${spec("Slot card", "One upload slot on the photo slots view, showing its photos and the move control.", `<div class="slot-card" style="max-width:20rem"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">Meter cabinet</h3><span class="state ok">Filled</span></div><p class="muted" style="margin:0">Overview of the meter installation</p></div>`)}
-${spec("Notice", "What happened, that nothing was lost, what to do.", `<p class="notice">That file is larger than 15 MB. Nothing was saved.</p>`)}
+${spec("Notice", "What happened, that nothing was lost, what to do.", `<p class="notice">That file is larger than 10 MB. Nothing was saved.</p>`)}
 ${spec("Panel", "A quiet surface for one group of controls. Never nested.", `<div class="panel" style="margin:0"><p style="margin:0">Add photos, add the transcript, fill the checklist.</p></div>`)}
 ${spec("To-do list", "The consultant's list before leaving the site.", `<ul class="todo panel" style="margin:0"><li><span class="state severe">Photo</span><span>Take House connection box and main fuse</span></li><li><span class="state mild">Ask</span><span>Can scaffolding be put up?</span></li></ul>`)}
 <h2>Data display</h2>
@@ -268,7 +274,7 @@ ${drawnState("no-visits", "No visits yet.", "Start one, or load the seven made-u
 ${drawnState("nothing-open", "Nothing left open. You can leave.", "Every answer is filled. The planner takes it from here.")}
 ${drawnState("blurred-photo", "That photo came out blurred.", "It was not used as evidence. Take it again while you are still on site.")}
 ${drawnState("conflict", "The photo and the owner disagree.", "Look at both sources, then save the answer you trust.")}
-${drawnState("models-off", "Models are switched off.", "New photos cannot be read until a key is set. Saved results still open.")}
+${drawnState("models-off", "Showing saved results.", "Live checks run on the connected server. Saved results still open.")}
 ${drawnState("not-found", "Nothing at this address.", "The visit may have been renamed.")}
 ${TIP}`;
 }

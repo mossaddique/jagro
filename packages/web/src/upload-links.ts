@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, basename, extname } from "node:path";
 import { getSessionSecret, verifySession, signSession, vonageSmsStatus, sendSms } from "../../providers/src/index.ts";
 import { isBrowserState } from "./browser-state.ts";
@@ -233,8 +233,14 @@ PUBLIC_ROUTES.push(async (ctx) => {
     }
     
     const dir = join(ctx.visitsDir, payload.visitId);
-    mkdirSync(join(dir, "photos"), { recursive: true });
-    const dest = join(dir, "photos", safeName);
+    const photosDir = join(dir, "photos");
+    mkdirSync(photosDir, { recursive: true });
+    const existing = readdirSync(photosDir).filter((f) => /\.(jpe?g|png|webp|heic)$/i.test(f));
+    if (!existing.includes(safeName) && existing.length >= 15) {
+      ctx.send(ctx.res, 400, htmlPage("Photo limit reached", "<h1>Photo limit reached</h1><p>A visit can hold at most 15 photos. Nothing was saved.</p>"));
+      return true;
+    }
+    const dest = join(photosDir, safeName);
     writeFileSync(dest, content);
     
     consumeNonce(ctx.dataDir, payload.nonce);

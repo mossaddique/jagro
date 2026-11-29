@@ -1,8 +1,7 @@
 # Jagro: site visit copilot with verifiable evidence
 
-- Live demo (primary, readable address): [https://jagro.vercel.app](https://jagro.vercel.app)
-- Reonic disk demo (Beam, includes `reonic-01` & cached audio): [https://c2021091-df36-4c9e-8515-3a8b122354cc-4173.app.beam.cloud](https://c2021091-df36-4c9e-8515-3a8b122354cc-4173.app.beam.cloud)
-- Marketing site: [https://8085c1c0-b819-40c4-bc56-336e77ea560a-4173.app.beam.cloud](https://8085c1c0-b819-40c4-bc56-336e77ea560a-4173.app.beam.cloud)
+- Live workspace: [https://jagro.vercel.app](https://jagro.vercel.app)
+- Marketing site: [https://jagro.vercel.app/site](https://jagro.vercel.app/site)
 - Repository: [https://github.com/mossaddique/jagro](https://github.com/mossaddique/jagro)
 
 Built at Big Berlin Hack, 28 to 29 November 2026. Track: Site Visit Copilot (Reonic).

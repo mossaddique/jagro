@@ -1,16 +1,19 @@
 /** Unit tests for the web workspace and dashboard. Run with `npm test`. */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { loadConfig } from "../packages/pipeline/src/fill.ts";
+import { fill, loadConfig } from "../packages/pipeline/src/fill.ts";
 import { reconcile } from "../packages/pipeline/src/reconcile.ts";
 import type { Checklist, Filled, Visit } from "../packages/pipeline/src/types.ts";
 import { beforeYouLeaveSpeech } from "../packages/providers/src/gradium.ts";
+import { resetUsage } from "../packages/providers/src/index.ts";
 import { beforeYouLeave, itemSeriousnessRank, summarize, type VisitRecord } from "../packages/web/src/dashboard.ts";
 import { handle } from "../packages/web/src/server.ts";
+import { resetUpstreamHealthCache } from "../packages/web/src/upstream-proxy.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 
@@ -966,5 +969,183 @@ test("healthz returns 200 ok and JAGRO_BROWSER_STATE isolates per-browser overri
     );
   } finally {
     server.close();
+  }
+});
+
+test("upstream proxy serves live upstream when healthy and falls back cleanly when unreachable", async () => {
+  const seenUpstream: string[] = [];
+  let upstreamUrl = "";
+  const mockUpstream = createServer((req, res) => {
+    seenUpstream.push(`${req.method} ${req.url}`);
+    if (req.url === "/healthz") {
+      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ ok: true }));
+      return;
+    }
+    if (req.method === "POST" && req.url?.startsWith("/visits?name=up-01")) {
+      res.writeHead(201, { "content-type": "application/json" }).end(JSON.stringify({ id: "up-01" }));
+      return;
+    }
+    if (req.method === "GET" && req.url === "/") {
+      res.writeHead(200, {
+        "content-type": "text/html; charset=utf-8",
+        location: `${upstreamUrl}/visits/reonic-01`,
+      }).end("<html><body>Upstream Live Overview</body></html>");
+      return;
+    }
+    res.writeHead(404).end();
+  });
+  await new Promise<void>((resolve) => mockUpstream.listen(0, "127.0.0.1", resolve));
+  upstreamUrl = `http://127.0.0.1:${(mockUpstream.address() as { port: number }).port}`;
+  const { server, baseUrl } = await startWebServer();
+
+  try {
+    resetUpstreamHealthCache();
+    await withEnv(
+      {
+        JAGRO_UPSTREAM_URL: upstreamUrl,
+        JAGRO_BROWSER_STATE: "1",
+        JAGRO_HOSTED_DEMO: "1",
+        JAGRO_OFFLINE: "",
+      },
+      async () => {
+        const health = (await (await fetch(`${baseUrl}/healthz`)).json()) as { ok: boolean; mode: string };
+        assert.equal(health.ok, true);
+        assert.equal(health.mode, "live");
+
+        const homeRes = await fetch(`${baseUrl}/`);
+        assert.equal(homeRes.status, 200);
+        assert.equal(homeRes.headers.get("location"), "/visits/reonic-01");
+        const homeHtml = await homeRes.text();
+        assert.match(homeHtml, /Upstream Live Overview/);
+        assert.doesNotMatch(homeHtml, /Models are switched off/);
+
+        const postRes = await fetch(`${baseUrl}/visits?name=up-01`, { method: "POST" });
+        assert.equal(postRes.status, 201);
+        assert.deepEqual(await postRes.json(), { id: "up-01" });
+        assert.ok(seenUpstream.includes("POST /visits?name=up-01"));
+      },
+    );
+
+    resetUpstreamHealthCache();
+    await withEnv(
+      {
+        JAGRO_UPSTREAM_URL: "http://127.0.0.1:1",
+        JAGRO_BROWSER_STATE: "1",
+        JAGRO_HOSTED_DEMO: "1",
+        JAGRO_OFFLINE: "1",
+      },
+      async () => {
+        const health = (await (await fetch(`${baseUrl}/healthz`)).json()) as { ok: boolean; mode: string };
+        assert.equal(health.ok, true);
+        assert.equal(health.mode, "fallback");
+
+        const fallbackRes = await fetch(`${baseUrl}/`);
+        assert.equal(fallbackRes.status, 200);
+        const html = await fallbackRes.text();
+        assert.match(html, /Showing saved results\./);
+        assert.doesNotMatch(html, /Models are switched off/);
+      },
+    );
+  } finally {
+    resetUpstreamHealthCache();
+    server.close();
+    mockUpstream.close();
+  }
+});
+
+test("/site serves marketing page and static assets under one host", async () => {
+  const { server, baseUrl } = await startWebServer();
+  try {
+    const siteRes = await fetch(`${baseUrl}/site`);
+    assert.equal(siteRes.status, 200);
+    const html = await siteRes.text();
+    assert.match(html, /<base href="\/site\/">/);
+    assert.match(html, /Don't leave anything open\./);
+
+    const cssRes = await fetch(`${baseUrl}/site/tokens.css`);
+    assert.equal(cssRes.status, 200);
+    assert.match(cssRes.headers.get("content-type") ?? "", /text\/css/);
+
+    const screenRes = await fetch(`${baseUrl}/site/screens/overview-1280.png`);
+    assert.equal(screenRes.status, 200);
+    assert.match(screenRes.headers.get("content-type") ?? "", /image\/png/);
+  } finally {
+    server.close();
+  }
+});
+
+test("photo upload limits (15 photos, 10 MB) and persistent 300/day quota cap are enforced with plain messages", async () => {
+  const visitId = `test-limits-${Date.now()}`;
+  const visitDir = join(ROOT, "data", "visits", visitId);
+  cpSync(join(ROOT, "fixtures", "visits", "v01"), visitDir, { recursive: true });
+  const quotaDir = mkdtempSync(join(tmpdir(), "jagro-quota-"));
+  const quotaFile = join(quotaDir, "quota.json");
+  const { server, baseUrl } = await startWebServer();
+
+  try {
+    await withEnv(
+      {
+        JAGRO_DEMO: "",
+        JAGRO_BROWSER_STATE: "",
+        JAGRO_OFFLINE: "1",
+        JAGRO_HOSTED: "",
+      },
+      async () => {
+        // Fill up to 15 photos total in this clean visit folder (v01 fixture starts with .observations.json only)
+        for (let i = 1; i <= 15; i += 1) {
+          const putOk = await fetch(`${baseUrl}/visits/${visitId}/photos/p_${i}.jpg`, {
+            method: "PUT",
+            body: Buffer.from("jpg-bytes"),
+          });
+          assert.equal(putOk.status, 201);
+        }
+
+        // 16th distinct photo is rejected with plain message
+        const put16 = await fetch(`${baseUrl}/visits/${visitId}/photos/p_16.jpg`, {
+          method: "PUT",
+          body: Buffer.from("jpg-bytes"),
+        });
+        assert.equal(put16.status, 400);
+        const err16 = (await put16.json()) as { error: string };
+        assert.match(err16.error, /at most 15 photos/i);
+
+        // Over-10 MB photo rejected cleanly before disk write
+        const putHuge = await fetch(`${baseUrl}/visits/${visitId}/photos/p_15.jpg`, {
+          method: "PUT",
+          body: Buffer.alloc(10 * 1024 * 1024 + 5),
+        });
+        assert.equal(putHuge.status, 413);
+        const errHuge = (await putHuge.json()) as { error: string };
+        assert.match(errHuge.error, /larger than 10 MB/i);
+      },
+    );
+
+    // Persistent 300/day quota file blocks live model call across processes/requests
+    const today = new Date().toISOString().slice(0, 10);
+    writeFileSync(quotaFile, JSON.stringify({ date: today, model_calls: 300 }));
+    const uncachedDir = join(quotaDir, "visit");
+    cpSync(join(ROOT, "fixtures", "visits", "v01"), uncachedDir, { recursive: true });
+    rmSync(join(uncachedDir, "photos", "roof_01.observations.json"));
+    writeFileSync(join(uncachedDir, "photos", "roof_01.jpg"), "uncached-photo");
+
+    resetUsage();
+    await withEnv(
+      {
+        JAGRO_QUOTA_FILE: quotaFile,
+        JAGRO_MODE: "local",
+        JAGRO_BASE_URL: "http://127.0.0.1:1/v1",
+      },
+      async () => {
+        await assert.rejects(
+          () => fill(uncachedDir),
+          /Daily limit of 300 model calls reached\. Nothing more was sent today\./,
+        );
+      },
+    );
+  } finally {
+    resetUsage();
+    server.close();
+    rmSync(visitDir, { recursive: true, force: true });
+    rmSync(quotaDir, { recursive: true, force: true });
   }
 });

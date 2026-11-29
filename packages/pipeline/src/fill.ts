@@ -54,7 +54,9 @@ export async function fill(
 
   const seeing = can("perceive");
   if (visit.unperceived.length && seeing.ok) {
-    for (const file of visit.unperceived) await perceive(dir, file);
+    for (let i = 0; i < visit.unperceived.length; i += 3) {
+      await Promise.all(visit.unperceived.slice(i, i + 3).map((file) => perceive(dir, file)));
+    }
     stages.perceive = `${visit.unperceived.length} photos read now (${seeing.mode}), ${visit.photos.length} from cache`;
   } else if (visit.unperceived.length) {
     stages.perceive = `${visit.photos.length} photos from cache; ${visit.unperceived.length} not read (${visit.unperceived.join(", ")}): ${seeing.ok ? "" : seeing.reason}`;

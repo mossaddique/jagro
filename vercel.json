@@ -1,0 +1,17 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    {
+      "source": "/upload-proxy/:match*",
+      "destination": "https://70b6f30a-8b30-44c9-8eae-2f9fd750d04d-4173.app.beam.cloud/:match*"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/upload-proxy/:match*",
+      "headers": [
+        { "key": "x-vercel-enable-rewrite-caching", "value": "0" }
+      ]
+    }
+  ]
+}

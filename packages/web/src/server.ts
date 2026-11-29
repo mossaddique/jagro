@@ -42,18 +42,23 @@ import { applyBrowserState, buildBrowserStateCookie, findVisitDir, isBrowserStat
 import { beforeYouLeave, dashboardHtml, designHtml, summarize, type VisitRecord } from "./dashboard.ts";
 import { renderQrSvg } from "./qr.ts";
 import { PUBLIC_ROUTES, runRoutes, WORKSPACE_ROUTES, type RouteContext } from "./routes.ts";
+import { getUpstreamUrl, tryProxyToUpstream } from "./upstream-proxy.ts";
 import "./upload-links.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const DATA_DIR = process.env.JAGRO_DATA_DIR || join(ROOT, "data");
 const VISITS = join(DATA_DIR, "visits");
-const MAX_UPLOAD = 15 * 1024 * 1024;
+const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
+const MAX_UPLOAD = 12 * 1024 * 1024;
+const MAX_HARD_ABORT = 32 * 1024 * 1024;
+const MAX_PHOTOS_PER_VISIT = 15;
 const argv = process.argv.slice(2);
 const PORT = Number(argv[argv.indexOf("--port") + 1]) || Number(process.env.PORT) || 4173;
 const OFFLINE = argv.includes("--offline");
 const isOffline = () => OFFLINE || process.env.JAGRO_OFFLINE === "1";
 const isDemo = () => argv.includes("--demo") || process.env.JAGRO_DEMO === "1";
 const isHostedDemo = () => process.env.JAGRO_HOSTED_DEMO === "1" || process.env.VERCEL === "1";
+const isPublicLive = () => process.env.JAGRO_PUBLIC_LIVE === "1";
 // Local by default. Set HOST=0.0.0.0 only inside a container or behind your own access control: there is no sign-in.
 const HOST = process.env.HOST || "127.0.0.1";
 const isHosted = () => (HOST !== "127.0.0.1" && HOST !== "localhost") || process.env.JAGRO_HOSTED === "1";
@@ -127,6 +132,11 @@ function seedVisitsIfNeeded(): void {
           if (existsSync(filledFile) && !existsSync(baselineFile)) {
             cpSync(filledFile, baselineFile);
           }
+          if (existsSync(filledFile) && clickhouseStatus().ok && !isOffline() && !isDemo()) {
+            try {
+              void syncVisitToClickHouse(name, dstSub, JSON.parse(readFileSync(filledFile, "utf8")) as Filled);
+            } catch {}
+          }
         }
       }
     } catch (e) {
@@ -180,12 +190,27 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let size = 0;
+    let overflow = false;
     req.on("data", (c: Buffer) => {
       size += c.length;
-      if (size > MAX_UPLOAD) { reject(new Error("That file is larger than 15 MB. Nothing was saved.")); req.destroy(); return; }
+      if (size > MAX_HARD_ABORT) {
+        overflow = true;
+        chunks.length = 0;
+        reject(new Error("That file is larger than 10 MB. Nothing was saved."));
+        req.destroy();
+        return;
+      }
+      if (size > MAX_UPLOAD) {
+        overflow = true;
+        chunks.length = 0;
+        return;
+      }
       chunks.push(c);
     });
-    req.on("end", () => resolve(Buffer.concat(chunks)));
+    req.on("end", () => {
+      if (overflow) reject(new Error("That file is larger than 10 MB. Nothing was saved."));
+      else resolve(Buffer.concat(chunks));
+    });
     req.on("error", reject);
   });
 }
@@ -229,10 +254,9 @@ export function loadAll(req?: IncomingMessage): VisitRecord[] {
   return Array.from(demoCache.values()).map((v) => ({ id: v.id, filled: v.filled, date: v.date }));
 }
 
-function modeLine(): string {
-  if (isOffline()) return "Offline. Only saved results are used and nothing leaves this machine.";
-  const ep = endpointFor("perceive");
-  return ep.ok ? `Awake. Reading new photos in ${ep.mode} mode at ${new URL(ep.baseUrl).host}.` : `Models are switched off. ${ep.reason} Saved results still open.`;
+function modeLine(fallback = false): string {
+  if (fallback || isBrowserState() || isOffline()) return "Showing saved results.";
+  return endpointFor("perceive").ok ? "" : "Showing saved results.";
 }
 
 /** Renders the phone sign-in page for hosted Vonage 2FA. */
@@ -283,8 +307,9 @@ function visitsPage(notice = "", req?: IncomingMessage): string {
     ? `<div class="field"><label for="template">Checklist template</label><select id="template" name="template">${templates.map((t, idx) => `<option value="${esc(t.id)}"${idx === 0 ? " selected" : ""}>${esc(t.name)}</option>`).join("")}<option value="__custom__">Upload a custom JSON file...</option></select></div><div class="field" id="custom-field" style="display:none"><label for="checklist">Checklist template (JSON)</label><input type="file" id="checklist" accept="application/json,.json"></div>`
     : `<div class="field"><label for="checklist">Checklist template (JSON)</label><input type="file" id="checklist" accept="application/json,.json" required></div>`;
 
+  const modeNote = modeLine();
   return page("Jagro visits", `${notice ? `<p class="notice" role="status">${esc(notice)}</p>` : ""}
-<h1>Visits</h1><p class="note">${esc(modeLine())} Test visits pair ungrouped photos with a transcript and are not one real house.</p>
+<h1>Visits</h1><p class="note">${modeNote ? `${esc(modeNote)} ` : ""}Test visits pair ungrouped photos with a transcript and are not one real house.</p>
 ${rows ? `<div class="scroll"><table><thead><tr><th scope="col">Visit</th><th scope="col">State</th></tr></thead><tbody>${rows}</tbody></table></div>` : drawnState("no-visits", "No visits yet.", "Start one below, or load the seven made-up visits.")}
 <h2>Start a visit</h2>
 <form class="panel" id="new"><div class="field"><label for="name">Visit name</label><input type="text" id="name" name="name" required autocomplete="off" placeholder="e.g. visit-01"></div>
@@ -583,9 +608,10 @@ function visitPage(id: string, dir: string, notice = "", req?: IncomingMessage):
     ? `<form method="post" action="/visits/${esc(id)}/reset" style="display:inline"><button type="submit">Reset demo visit</button></form>`
     : "";
 
+  const modeNote = modeLine();
   return page(`Visit ${id}`, `${notice ? `<p class="notice" role="status">${esc(notice)}</p>` : ""}
 <p><a href="/visits">All visits</a></p><h1>${esc(checklist.name ?? id)}</h1>
-${band}${aloud}<p class="note">${esc(modeLine())}</p>
+${band}${aloud}${modeNote ? `<p class="note">${esc(modeNote)}</p>` : ""}
 <div class="panel"><div class="row">
 <div><label for="photos">Add photos</label><input type="file" id="photos" accept="image/*" multiple></div>
 <div><label for="transcript">${hasTranscript ? "Replace the transcript (JSON)" : "Add the transcript (JSON)"}</label><input type="file" id="transcript" accept="application/json,.json"></div>
@@ -598,9 +624,15 @@ ${result}
 <script>
 const say = (t) => (document.getElementById("msg").textContent = t);
 async function send(input, url) {
+  if (input.id === "photos" && input.files.length > 15) { say("A visit can hold at most 15 photos. Nothing was saved."); return; }
   for (const file of input.files) {
+    if (input.id === "photos" && file.size > 10 * 1024 * 1024) { say(file.name + " is larger than 10 MB. Nothing was saved."); return; }
     say("Saving " + file.name);
-    const res = await fetch(url(file), { method: "PUT", body: file });
+    let target = url(file);
+    if (location.hostname.endsWith(".vercel.app") && input.id === "photos" && file.size > 4 * 1024 * 1024) {
+      target = "/upload-proxy" + target;
+    }
+    const res = await fetch(target, { method: "PUT", body: file });
     if (!res.ok) { say((await res.json()).error); return; }
   }
   location.reload();
@@ -679,6 +711,11 @@ async function loadOverviewVisits(from: string, to: string, req?: IncomingMessag
   }
   if (!visits) {
     visits = loadAll(req);
+  } else if (process.env.JAGRO_SEED_DIR) {
+    const seenIds = new Set(visits.map((v) => v.id));
+    for (const localVisit of loadAll(req)) {
+      if (!seenIds.has(localVisit.id)) visits.push(localVisit);
+    }
   }
   if (from || to) {
     visits = visits.filter((v) => {
@@ -700,9 +737,10 @@ const redirect = (res: ServerResponse, to: string) => send(res, 303, "", "text/p
 
 function requestOrigin(req: IncomingMessage): string {
   const fwdProto = req.headers["x-forwarded-proto"];
-  const host = req.headers.host || "localhost";
+  const fwdHost = req.headers["x-forwarded-host"];
+  const host = (Array.isArray(fwdHost) ? fwdHost[0] : fwdHost)?.split(",")[0].trim() || req.headers.host || "localhost";
   const proto = (Array.isArray(fwdProto) ? fwdProto[0] : fwdProto)?.split(",")[0].trim()
-    || (host.endsWith(".beam.cloud") ? "https" : "http");
+    || (host.endsWith(".beam.cloud") || host.endsWith(".vercel.app") ? "https" : "http");
   return `${proto}://${host}`;
 }
 
@@ -721,10 +759,12 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
   const url = new URL(req.url ?? "/", "http://localhost");
   const path = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
   const method = req.method ?? "GET";
+  const fwdHost = req.headers["x-forwarded-host"];
+  const reqHost = (Array.isArray(fwdHost) ? fwdHost[0] : fwdHost)?.split(",")[0].trim() || req.headers.host;
   // Requests that change something must come from this page, not from another site open in the browser.
-  if (method !== "GET") {
+  if (method !== "GET" && method !== "HEAD") {
     const origin = req.headers.origin;
-    if (origin && new URL(origin).host !== req.headers.host) return json(res, 403, { error: "That request came from another site and was refused." });
+    if (origin && new URL(origin).host !== reqHost) return json(res, 403, { error: "That request came from another site and was refused." });
   }
   const routeCtx: RouteContext = {
     req,
@@ -745,8 +785,15 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
     page,
     readBody,
   };
+  if ((path[0] === "site" || (path.length === 1 && path[0] === "healthz")) && await runRoutes(PUBLIC_ROUTES, routeCtx)) return;
+  let isFallback = false;
+  const upstreamUrl = getUpstreamUrl();
+  if (upstreamUrl) {
+    if (await tryProxyToUpstream(req, res, upstreamUrl, readBody)) return;
+    isFallback = true;
+  }
   if (await runRoutes(PUBLIC_ROUTES, routeCtx)) return;
-  const authEnabled = !isOffline() && !isHostedDemo() && vonageStatus({ hosted: isHosted(), demo: isDemo() || isHostedDemo() }).enabled;
+  const authEnabled = !isOffline() && !isHostedDemo() && !isPublicLive() && vonageStatus({ hosted: isHosted(), demo: isDemo() || isHostedDemo() }).enabled;
   if (path[0] === "login" && path.length === 1) {
     if (!authEnabled) return redirect(res, "/");
     if (method === "GET") return send(res, 200, loginPage());
@@ -808,7 +855,8 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
     const from = url.searchParams.get("from") ?? "";
     const to = url.searchParams.get("to") ?? "";
     const { visits, sourceNote } = await loadOverviewVisits(from, to, req);
-    return send(res, 200, page("Jagro overview", dashboardHtml(summarize(visits), `${modeLine()} ${sourceNote}`, isDemo(), from, to), "/"));
+    const noteText = [modeLine(isFallback), sourceNote].filter(Boolean).join(" ");
+    return send(res, 200, page("Jagro overview", dashboardHtml(summarize(visits), noteText, isDemo(), from, to), "/"));
   }
   if (method === "GET" && path[0] === "results" && path.length === 1) return send(res, 200, resultsPage());
   if (method === "GET" && path[0] === "design" && path.length === 1) return send(res, 200, page("Jagro design system", designHtml(readFileSync(join(ROOT, "design", "tokens.css"), "utf8")), "/design"));
@@ -872,8 +920,27 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
     if (isDemo() || isBrowserState()) return denyDemo(req, res);
     const name = safeName(path[3]);
     if (!IMAGE.test(name)) return json(res, 400, { error: `${name} is not a photo this tool reads (jpg, png, webp, heic). Nothing was saved.` });
-    mkdirSync(join(dir, "photos"), { recursive: true });
-    writeFileSync(join(dir, "photos", name), await readBody(req));
+    const declaredLen = Number(req.headers["content-length"] || 0);
+    if (declaredLen > MAX_PHOTO_BYTES) {
+      req.resume();
+      return json(res, 413, { error: "That file is larger than 10 MB. Nothing was saved." });
+    }
+    const photosDir = join(dir, "photos");
+    mkdirSync(photosDir, { recursive: true });
+    const existingPhotos = readdirSync(photosDir).filter((f) => IMAGE.test(f));
+    if (!existingPhotos.includes(name) && existingPhotos.length >= MAX_PHOTOS_PER_VISIT) {
+      return json(res, 400, { error: `A visit can hold at most ${MAX_PHOTOS_PER_VISIT} photos. Nothing was saved.` });
+    }
+    let bodyBuf: Buffer;
+    try {
+      bodyBuf = await readBody(req);
+    } catch (e) {
+      return json(res, 413, { error: (e as Error).message });
+    }
+    if (bodyBuf.length > MAX_PHOTO_BYTES) {
+      return json(res, 413, { error: "That file is larger than 10 MB. Nothing was saved." });
+    }
+    writeFileSync(join(photosDir, name), bodyBuf);
     return json(res, 201, { saved: name });
   }
   if (method === "PUT" && path[2] === "transcript") {
@@ -1002,7 +1069,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   if (isDemo()) await getDemoVisits();
   createServer((req, res) => {
     handle(req, res).catch((e) => json(res, 500, { error: `${(e as Error).message}` }));
-  }).listen(PORT, HOST, () => console.log(`Jagro workspace at http://${HOST}:${PORT}. ${modeLine()}`));
+  }).listen(PORT, HOST, () => console.log([`Jagro workspace at http://${HOST}:${PORT}.`, modeLine()].filter(Boolean).join(" ")));
   if (process.env.JAGRO_WATCHDOG === "1") {
     let failures = 0;
     const probeHost = HOST === "0.0.0.0" ? "127.0.0.1" : HOST;

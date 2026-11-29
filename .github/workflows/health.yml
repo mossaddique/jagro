@@ -4,6 +4,11 @@ on:
   push:
     branches: ["main"]
   workflow_dispatch:
+    inputs:
+      prove_live_visit:
+        description: "Create and fill a live 3-photo test visit against https://jagro.vercel.app"
+        type: boolean
+        default: false
   schedule:
     - cron: "*/15 * * * *"
 
@@ -17,11 +22,83 @@ jobs:
           for url in \
             "https://jagro.vercel.app/healthz" \
             "https://jagro.vercel.app/" \
-            "https://c2021091-df36-4c9e-8515-3a8b122354cc-4173.app.beam.cloud/healthz" \
-            "https://c2021091-df36-4c9e-8515-3a8b122354cc-4173.app.beam.cloud/visits/reonic-01" \
-            "https://8085c1c0-b819-40c4-bc56-336e77ea560a-4173.app.beam.cloud/healthz" \
-            "https://8085c1c0-b819-40c4-bc56-336e77ea560a-4173.app.beam.cloud/"; do
+            "https://jagro.vercel.app/visits/reonic-01" \
+            "https://jagro.vercel.app/site"; do
             code=$(curl -sS -o /tmp/body.out -w "%{http_code}" --max-time 15 "$url")
             echo "GET $url -> HTTP $code ($(wc -c < /tmp/body.out) bytes)"
             test "$code" = "200"
           done
+          grep -q '"mode":"live"' /tmp/body.out || curl -sS https://jagro.vercel.app/healthz | grep -q '"mode":"live"'
+          ! curl -sS https://jagro.vercel.app/ | grep -q "Models are switched off"
+
+      - name: Checkout repo for external live visit proof
+        if: github.event_name == 'workflow_dispatch' && inputs.prove_live_visit
+        uses: actions/checkout@v4
+
+      - name: Run live 3-photo visit end-to-end from outside Mac
+        if: github.event_name == 'workflow_dispatch' && inputs.prove_live_visit
+        run: |
+          set -euo pipefail
+          node --input-type=module - <<'NODE'
+          import { readFileSync } from "node:fs";
+          import assert from "node:assert/strict";
+
+          const BASE = "https://jagro.vercel.app";
+          const visitId = `live-proof-${process.env.GITHUB_RUN_ID}-${process.env.GITHUB_RUN_ATTEMPT}`;
+
+          const createRes = await fetch(`${BASE}/visits?name=${encodeURIComponent(visitId)}&template=standard-v01`, {
+            method: "POST",
+          });
+          assert.equal(createRes.status, 201, `create failed: ${createRes.status}`);
+
+          for (const [idx, p] of [
+            "evals/visits/e12-no-heat-pump/photos/roof_01.jpg",
+            "evals/visits/e12-no-heat-pump/photos/cabinet_01.jpg",
+            "evals/visits/e12-no-heat-pump/photos/battery_01.jpg",
+          ].entries()) {
+            const name = p.split("/").pop();
+            const putPhoto = await fetch(`${BASE}/visits/${visitId}/photos/${name}`, {
+              method: "PUT",
+              body: readFileSync(p),
+            });
+            assert.equal(putPhoto.status, 201, `photo ${idx} upload failed: ${putPhoto.status}`);
+          }
+
+          const transcript = {
+            meetingName: `Live Proof ${visitId}`,
+            segments: [
+              { timeSeconds: 5, speaker: "Consultant", text: "Do you own the house and live here as your primary residence?" },
+              { timeSeconds: 11, speaker: "Homeowner", text: "Yes, my partner and I own the house and live here full time. It is not a listed building." },
+              { timeSeconds: 20, speaker: "Consultant", text: "We are looking at solar PV and battery storage today. What kind of roof tiles are up there?" },
+              { timeSeconds: 28, speaker: "Homeowner", text: "Frankfurt pan concrete tiles on the main roof." },
+              { timeSeconds: 40, speaker: "Homeowner", text: "Our old meter cabinet still has old screw fuses, and we heat hot water with an electric storage tank." },
+              { timeSeconds: 52, speaker: "Homeowner", text: "We would like to carry out the project in 2-3 months." },
+            ],
+          };
+          const putTr = await fetch(`${BASE}/visits/${visitId}/transcript`, {
+            method: "PUT",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(transcript),
+          });
+          assert.equal(putTr.status, 201, `transcript upload failed: ${putTr.status}`);
+
+          const fillRes = await fetch(`${BASE}/visits/${visitId}/fill`, {
+            method: "POST",
+            redirect: "manual",
+          });
+          assert.equal(fillRes.status, 303, `fill status ${fillRes.status}`);
+
+          const filled = await (await fetch(`${BASE}/visits/${visitId}/filled.json`)).json();
+          const html = await (await fetch(`${BASE}/visits/${visitId}`)).text();
+          assert.equal(html.includes("Models are switched off"), false);
+          assert.ok(filled.usage.model_calls >= 5, `expected live model calls >= 5, got ${filled.usage.model_calls}`);
+
+          console.log(`VISIT_URL=${BASE}/visits/${visitId}`);
+          console.log(`USAGE=${JSON.stringify(filled.usage)}`);
+          console.log(`STAGES=${JSON.stringify(filled.stages)}`);
+          console.log(`FLAGS=${JSON.stringify(filled.flags.map((f) => ({ level: f.level, topic: f.topic, text: f.text })))}`);
+          for (const k of filled.order) {
+            const it = filled.items[k];
+            console.log(`ITEM ${k} | ${it.status} | value=${JSON.stringify(it.value)} | ev=${JSON.stringify(it.evidence)}`);
+          }
+          NODE
