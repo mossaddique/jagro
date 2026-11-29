@@ -76,5 +76,5 @@ Visual assets referenced:
 - Voiceover: "Jagro is powered by six partner technologies: Gemini for multimodal extraction and verification, Gradium for voice replay, Tavily for regulatory norms, ClickHouse for operational learning, Vonage for sign-in security, and Aikido for code auditing."
 
 ### Screen: End card (01:55 to 02:00)
-- Video: Cut to `video/end-card.svg`.
+- Video: Cut to `video/end-card.svg` showing live links (`https://jagro.vercel.app`, Beam Reonic disk demo `https://c2021091-df36-4c9e-8515-3a8b122354cc-4173.app.beam.cloud`, and site `https://8085c1c0-b819-40c4-bc56-336e77ea560a-4173.app.beam.cloud`).
 - Voiceover: "Nothing left open. You can leave."

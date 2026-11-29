@@ -1,0 +1,27 @@
+name: health
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+  schedule:
+    - cron: "*/15 * * * *"
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify live endpoints from outside Mac
+        run: |
+          set -euo pipefail
+          for url in \
+            "https://jagro.vercel.app/healthz" \
+            "https://jagro.vercel.app/" \
+            "https://c2021091-df36-4c9e-8515-3a8b122354cc-4173.app.beam.cloud/healthz" \
+            "https://c2021091-df36-4c9e-8515-3a8b122354cc-4173.app.beam.cloud/visits/reonic-01" \
+            "https://8085c1c0-b819-40c4-bc56-336e77ea560a-4173.app.beam.cloud/healthz" \
+            "https://8085c1c0-b819-40c4-bc56-336e77ea560a-4173.app.beam.cloud/"; do
+            code=$(curl -sS -o /tmp/body.out -w "%{http_code}" --max-time 15 "$url")
+            echo "GET $url -> HTTP $code ($(wc -c < /tmp/body.out) bytes)"
+            test "$code" = "200"
+          done
