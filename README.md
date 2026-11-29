@@ -44,12 +44,12 @@ Every external partner connects through isolated adapters in `packages/providers
 
 | Partner | Role | Integration details | Runtime mode and status |
 |---|---|---|---|
-| Google DeepMind | Multimodal perception, spoken listening, and grounded verification | Gemini 2.5 models with strict JSON response schemas | Live API calls with disk cache; replaying cached visits costs 0 outside calls |
-| Gradium | Spoken readout of open items before leaving the site | HTTPS TTS endpoint (`GET /visits/:id/aloud`) | Live when configured; cached WAV bytes on disk; disabled in demo mode |
+| Google DeepMind | Multimodal perception, spoken listening, and grounded verification | Gemini cloud models (`gemini-4-carbon`, `gemini-4-hydrogen`) with strict JSON schemas | Live API calls with disk cache; replaying cached visits costs 0 outside calls |
+| Gradium | Spoken readout of open items before leaving the site | HTTPS TTS endpoint (`POST /visits/:id/aloud`) | Live when configured; pre-cached `.wav` replays at 0 calls in hosted demo |
 | Tavily | Verified regulatory standards and technical norms lookup | `rule-sources` CLI searching German standards (DIN VDE, TRGS, TAB) | Live API queries with disk cache and daily call cap protection |
 | ClickHouse | Columnar event store for visits, evaluations, and Loop 3 ledger | HTTPS plain SQL queries on port 8443 (`jagro_visits`, `jagro_item_events`) | Live when configured; powers `/open-causes` ledger; local disk fallback |
-| Vonage | Verify v2 two-factor SMS authentication for hosted workspace | `/login` and `/verify` routes with signed HMAC session tokens | Gated off pending valid credentials in demo mode; local serve and demo open |
-| Aikido | Repository security analysis and dependency scanning | Static security checks and vulnerability verification | Manual audit and pre-merge security review |
+| Vonage | Verify v2 two-factor sign-in for hosted workspace and homeowner SMS upload links | `/login`, `/verify` with signed HMAC session tokens; `/visits/:id/slots/:slotId/sms` | Live-verified (`PASS`); 2FA active in hosted mode with keys; public demo runs open without sign-in |
+| Aikido | Repository security analysis and upload route security audit | Connected to `mossaddique/jagro` GitHub repo + `docs/UPLOAD_SECURITY_REPORT.md` | Connected to repo; pre-merge and post-push checks verified |
 
 ## Evaluation results and honest metrics
 
