@@ -561,7 +561,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
     readBody,
   };
   if (await runRoutes(PUBLIC_ROUTES, routeCtx)) return;
-  const authEnabled = !isOffline() && vonageStatus({ hosted: isHosted(), demo: isDemo() }).enabled;
+  const authEnabled = !isOffline() && !isHostedDemo() && vonageStatus({ hosted: isHosted(), demo: isDemo() || isHostedDemo() }).enabled;
   if (path[0] === "login" && path.length === 1) {
     if (!authEnabled) return redirect(res, "/");
     if (method === "GET") return send(res, 200, loginPage());

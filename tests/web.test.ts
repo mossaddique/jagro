@@ -373,6 +373,8 @@ test("Gradium /visits/:id/aloud returns audio/wav when configured and refuses of
         JAGRO_HOSTED_DEMO: "1",
         JAGRO_OFFLINE: "",
         JAGRO_DEMO: "",
+        VONAGE_API_KEY: "",
+        VONAGE_API_SECRET: "",
       },
       async () => {
         const fPath = join(visitDir, "filled.json");

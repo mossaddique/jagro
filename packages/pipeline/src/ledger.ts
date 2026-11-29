@@ -50,12 +50,14 @@ function ensureDir(path: string) {
   if (!existsSync(path)) mkdirSync(path, { recursive: true });
 }
 
-export function logLedgerEvent(event: LedgerEvent) {
-  if (process.env.JAGRO_DEMO_MODE || process.env.JAGRO_READ_ONLY) return;
+export function logLedgerEvent(event: LedgerEvent, opts: { syncClickHouse?: boolean } = {}) {
+  if (process.env.JAGRO_DEMO_MODE || process.env.JAGRO_DEMO === "1" || process.env.JAGRO_READ_ONLY) return;
   const dir = getLedgerDir();
   ensureDir(dir);
   appendFileSync(join(dir, "ledger.jsonl"), JSON.stringify(event) + "\n", "utf8");
-  saveItemEventsToClickHouse([event]).catch(() => {});
+  if (opts.syncClickHouse && process.env.JAGRO_OFFLINE !== "1") {
+    saveItemEventsToClickHouse([event]).catch(() => {});
+  }
 }
 
 export function loadLearnedRules(): LearnedRule[] {
