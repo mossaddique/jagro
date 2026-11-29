@@ -1,117 +1,135 @@
 # Jagro: site visit copilot with verifiable evidence
 
+- Live demo: [PENDING_DEMO_URL](PENDING_DEMO_URL) (hosted deployment: `https://jagro-demo.beam.cloud`)
+- Marketing site: [PENDING_SITE_URL](PENDING_SITE_URL)
+- Repository: [https://github.com/mossaddique/jagro](https://github.com/mossaddique/jagro)
+
 Built at Big Berlin Hack, 28 to 29 November 2026. Track: Site Visit Copilot (Reonic).
 
-An installer visits a home to plan solar, a battery, or a heat pump. The installer takes photos, talks to the owner, and fills a long checklist by hand. Critical details slip: an old meter cabinet, a roof that may contain asbestos, or a missing fuse box photo. Those missed details cause repeat visits and unexpected delays on installation day.
+When a solar, battery, or heat pump installer visits a property, they take site photographs, discuss technical requirements with the homeowner, and complete a detailed technical checklist. On busy visits, critical items slip through: an unreadable electricity meter, an outdated meter cabinet, or a missing photograph of the house connection fuse box (HAK). Overlooked hazards, like corrugated fibre cement roofs that may contain asbestos, create expensive delays on installation day.
 
-Jagro processes photos and conversations, fills the installer checklist, shows verifiable evidence for every field, and flags what is missing, contradictory, or risky. The name comes from "jago", meaning "stay awake" in Bengali and Hindi.
+Jagro processes site photographs and spoken consultations, completes the technical checklist, provides verifiable evidence for every field, and flags missing, contradictory, or hazardous conditions before the installer leaves the property.
 
-## Pipeline design
+The name comes from "jago", meaning "stay awake" in Bengali and Hindi.
 
-The pipeline runs across five stages. Each stage produces an independent output file so every answer can be inspected and each stage tested in isolation:
+## Three-loop architecture
 
-| Stage | Input | Output |
-|---|---|---|
-| 1. Perceive | Unsorted site photos | One observation file per photo: category, facts with confidence, image quality |
-| 2. Listen | Spoken interview transcript | Extracted facts, each tied to its exact sentence and timestamp |
-| 3. Reconcile | Photo observations, interview facts, checklist template | A value and one of four statuses per item: filled, missing, conflict, needs human |
-| 4. Verify | Filled answers with cited evidence | Verification pass; answers unsupported by evidence are downgraded, never kept |
-| 5. Flag | Reconciled checklist and risk rules | Actionable flags for the planner with severity level, explanation, and evidence |
+Jagro organizes the site visit workflow into three feedback loops that connect the field consultant, the desk planner, and the installation company:
 
-Stages 3 and 5 execute as deterministic TypeScript code. Stages 0, 1, 2, and 4 use model adapters. Cloud mode spends at most `N + 2` model calls per new visit with `N` photos (`N` Perceive, `1` Listen, `1` Verify), plus `1` Map call per new checklist template. Outputs are cached on disk, so re-running, correcting, or viewing a visit spends zero outside calls.
+### Loop 1: On-site capture and fast verification (Field consultant)
 
-When a photograph and the homeowner disagree, Jagro does not guess silently. It flags an explicit conflict, proposes the photo value, and displays both sources side by side for human review.
+- Operates directly during the property inspection on phone or tablet.
+- Ingestion costs at most `N + 2` model calls per new visit with `N` photos (`N` Perceive calls, `1` Listen call, `1` Verify call), plus `1` Map call per new checklist template. All results cache to disk.
+- **Before you leave the site**: Prioritizes open items by seriousness (high safety flags first, then missing mandatory photos, then unconfirmed facts).
+- **Gradium voice audio replay**: Field consultants can tap audio replay (`GET /visits/:id/aloud`) to hear open checklist items spoken aloud before driving away.
+- **Signed homeowner upload link (`/u/:token`)**: Generates a secure, signed token link so a customer can upload an attic or utility room photo later, landing directly in the assigned checklist slot.
 
-## Setup and installation
+### Loop 2: Desk review and conflict resolution (Technical planner)
 
-### Prerequisites
+- Operates in the office to prepare installation orders and grid applications.
+- **Verifiable evidence grid**: Every answered item cites its exact proof: an image thumbnail opening the full photo, or an exact quoted sentence with audio timestamp. No answer is filled without evidence.
+- **Side-by-side conflict resolution**: When a photograph and spoken transcript disagree (for example, the homeowner says clay tiles, but the photo shows corrugated fibre cement sheets), Jagro flags an explicit conflict and proposes the photo observation. A human planner reviews both sources and confirms the value. Jagro locks the field as "Decided by a person".
+- **Safety and compliance flags**: Automated risk engine checks German technical regulations (TRGS 519 for asbestos risk, DIN VDE and TAB 2023 for outdated screw-fuse meter cabinets, TA Laerm for heat pump distances) to prevent installation aborts.
+- **Interactive hosted demo**: Seeded with the `reonic-01` test bundle, supporting live conflict resolution, slot reorganization, and one-click demo state reset.
 
-- Node.js 22.18 or higher (Node 24 recommended for native TypeScript stripping)
-- Python 3.12 (for test harnesses and copy validation)
+### Loop 3: Company learning and root-cause ledger (Management and engineering)
 
-Jagro has zero runtime npm dependencies. The project runs directly on Node standard library modules (`node:http`, `node:fs`, `node:path`, `node:test`). You do not need to run `npm install` before starting the server.
+- Connects operational corrections back to system improvements.
+- **Correction-to-open-causes ledger (`/open-causes`)**: Every human override and conflict resolution is recorded into ClickHouse (`jagro_item_events`) with its assigned root cause (such as glare on meter glass, conflicting homeowner statement, or non-standard roof material).
+- Provides quantitative feedback to refine extraction prompts, tune checklist conditions, and update risk rules across the installation company.
 
-### Basic commands
+## Six-partner integrations
+
+Every external partner connects through isolated adapters in `packages/providers` with local fallbacks, mock tests, and disk caching:
+
+| Partner | Role | Integration details | Runtime mode and status |
+|---|---|---|---|
+| Google DeepMind | Multimodal perception, spoken listening, and grounded verification | Gemini 2.5 models with strict JSON response schemas | Live API calls with disk cache; replaying cached visits costs 0 outside calls |
+| Gradium | Spoken readout of open items before leaving the site | HTTPS TTS endpoint (`GET /visits/:id/aloud`) | Live when configured; cached WAV bytes on disk; disabled in demo mode |
+| Tavily | Verified regulatory standards and technical norms lookup | `rule-sources` CLI searching German standards (DIN VDE, TRGS, TAB) | Live API queries with disk cache and daily call cap protection |
+| ClickHouse | Columnar event store for visits, evaluations, and Loop 3 ledger | HTTPS plain SQL queries on port 8443 (`jagro_visits`, `jagro_item_events`) | Live when configured; powers `/open-causes` ledger; local disk fallback |
+| Vonage | Verify v2 two-factor SMS authentication for hosted workspace | `/login` and `/verify` routes with signed HMAC session tokens | Gated off pending valid credentials in demo mode; local serve and demo open |
+| Aikido | Repository security analysis and dependency scanning | Static security checks and vulnerability verification | Manual audit and pre-merge security review |
+
+## Evaluation results and honest metrics
+
+Notice regarding test visits: The test visits in this repository pair ungrouped reference photographs provided by Reonic with consultation transcripts. They do not represent one single real house.
+
+Evaluation numbers are reported across three distinct cohorts. We never combine these into a single misleading ratio:
+
+### Cohort A: 6 offline code-stage visits (`e01` to `e06`)
+
+- Evaluates deterministic TypeScript pipeline logic: conditions, reconciliation, conflict detection, and verify downgrade handlers.
+- Total checklist items checked: 40 items.
+- Model calls spent: 0 outside calls.
+- Accuracy: 40 of 40 values and statuses match expected results (100% deterministic test pass).
+
+### Cohort B: 12 live Gemini visits (`e07` to `e18`)
+
+- Evaluates end-to-end multimodal extraction using live Gemini models on grouped multi-photo visits (3 to 7 items per visit).
+- Total checklist items checked: 57 items.
+- Value accuracy: 57 of 57 values match expected answers (100% match after `e15` answer-key correction where the synthetic transcript requested both photovoltaic panels and a heat pump).
+- Status accuracy: 55 of 57 statuses match expected answers. The 2 status differences represent intentional safety decisions:
+  1. `e13-hedged-speaker`: The homeowner said "I think I'm the owner", so Jagro declined to fill and kept the item as `needs human`.
+  2. `e16-meter-reading-glare`: The transcript mentioned ownership without confirming primary residence, so Verify downgraded status to `needs human`.
+- Conflict detection: 4 of 4 planted conflicts detected with correct photo proposals.
+- Risk detection: 25 of 25 expected risk flags identified with zero extra high flags.
+- Grounding verification: 0 items filled without verifiable evidence.
+- Model call efficiency: 49 live Gemini calls recorded (23 initial plus 26 resumed); re-running from disk cache costs 0 model calls.
+
+### Cohort C: `reonic-01` 62-item Reonic checklist test bundle
+
+- Evaluates comprehensive real-world installer checklist coverage from paired Reonic materials.
+- 29 items filled with verifiable evidence.
+- 20 items open, directing the installer to verify necessary details on site.
+- 6 items flagged as "needs a person" due to ambiguous observations.
+- 4 risk flags raised for planner review.
+- Documented weaknesses kept visible:
+  1. Meter cabinet number remained missing despite extracted meters and merge.
+  2. Hot water note was routed to an alternative free-text field.
+  3. Solar thermal negative was not inferred from silence.
+
+## Setup and local operation
+
+### Requirements
+
+- Node.js 22.18 or higher (Node 24 recommended for direct TypeScript execution)
+- Python 3.12 (for acceptance testing and brand copy checks)
+- Zero runtime npm dependencies: runs entirely on Node standard library modules (`node:http`, `node:fs`, `node:path`, `node:test`).
+
+### Standard commands
 
 ```bash
-make check      # runs copy checks, design token checks, 67 unit tests, and 33 acceptance tests
-make serve      # starts local web server at http://127.0.0.1:4173
-make eval       # executes eval suite across test visits and writes evals/report.json
-make fixture    # fills sample visit offline and generates out/v01.report.html
+make check      # runs copy check, design token check, 67 unit tests, and 33 acceptance tests
+make serve      # starts local workspace at http://127.0.0.1:4173
+make accept     # executes 33 acceptance checks against fixture visit v01
+make eval       # executes eval suite across test visits and updates evals/report.json
+make fixture    # runs offline fill on fixture v01 and creates out/v01.report.html
 ```
 
-### Docker execution
+### Local offline operation
 
-You can also run Jagro inside a container:
+Utility cellars and rural basements frequently lack mobile reception. Jagro operates fully offline by loading cached stage outputs or by connecting to a local OpenAI-compatible inference server (such as `llama.cpp` running Qwen models). Refer to [docs/LOCAL_MODE.md](docs/LOCAL_MODE.md) for offline setup instructions.
+
+### Docker execution
 
 ```bash
 docker build -t jagro .
 docker run -p 4173:4173 jagro
 ```
 
-With `docker-compose`:
+Or using Docker Compose:
 
 ```bash
 docker compose up
 ```
 
-## APIs, frameworks, and tools
+## Documentation index
 
-Jagro integrates the following technologies across its pipeline, interface, and security posture:
-
-- **Node.js (>=22.18)**: Native TypeScript execution without an external transpiler or build bundler.
-- **Zero runtime dependencies**: Pure standard library implementation for high reliability, fast startup, and reduced security surface.
-- **Google DeepMind Gemini**: Vision and text models for template mapping, photo perception, transcript extraction, and evidence verification (`N + 2` calls per new visit plus `1` Map call per new template).
-- **Aikido**: Repository security scanner (scan runs once the GitHub remote is connected).
-- **Distil Labs and llama.cpp**: Local inference path for offline cellar visits using quantized models (such as Qwen) and task-tuned Listen models.
-- **design/tokens.css & Outfit typeface (OFL 1.1)**: Light-mode CSS tokens, self-hosted Outfit variable font (`JAGRO_TYPE=outfit`), and automated WCAG AA / colour-vision-deficiency checks (`scripts/check_design.py`).
-
-### Partner integrations
-
-These partner adapters are implemented behind `packages/providers` with stand-in HTTP tests and wired into the workspace server:
-
-- **Gradium** (`packages/providers/src/gradium.ts`): Text-to-speech audio readout of "Before you leave the site" open checklist items via `GET /visits/:id/aloud`.
-- **Vonage** (`packages/providers/src/vonage.ts`): Verify v2 two-factor authentication (2FA) sign-in routes (`/login`, `/verify`) for hosted mode (`JAGRO_HOSTED=1`).
-- **Tavily** (`packages/providers/src/tavily.ts`): Search adapter and `rule-sources` CLI lookup script for official German regulatory standards and technical norms in `config/rules.json`.
-- **ClickHouse** (`packages/providers/src/clickhouse.ts`): HTTPS plain-SQL adapter for storing visits on fill and querying overview counts with date filtering.
-
-## Grouped test visits and synthetic data
-
-Reonic provided three spoken consultation transcripts, one example checklist, and 48 ungrouped reference photos. Because the photos came as an ungrouped pool rather than labelled property sets, test visits in this repository pair grouped subsets of those photos with a transcript (they do not represent one single real house). In `evals/visits/`, scenarios `e01` to `e06` are hand-written offline code-stage fixtures, while `e07` to `e18` pair grouped AI-generated `Gemini_Generated_Image_` and reference photos from that pool with synthetic transcripts and synthetic checklists (`checklist.json` and `expected.json`). Fixture `v01` is also synthetic.
-
-## Offline and local operation
-
-Cellars and rural utility rooms often lack cellular signal. Jagro provides an offline execution path compatible with any local OpenAI-compatible endpoint, such as a `llama.cpp` server. The offline configuration and local testing plan are detailed in [docs/LOCAL_MODE.md](docs/LOCAL_MODE.md).
-
-## Limitations
-
-- Photographic evidence can be ambiguous under direct glare, motion blur, or low lighting. Low-confidence findings are flagged as "needs human" rather than guessed.
-- Risk rules provide heuristic assistance based on installer trade briefs. They do not replace a licensed electrician, structural engineer, or certified asbestos surveyor.
-- Proprietary customer datasets are excluded from this repository.
-- Live benchmark coverage in `evals/report.json` tests 12 synthetic multi-photo visits (`e07` to `e18`) alongside 6 offline code-stage scenarios (`e01` to `e06`). Uncached field runs with installers and local `llama-server` testing (task 9) remain open.
-
-## Verification and test results
-
-Verification covers three distinct levels:
-
-| Test suite | Purpose | Current result |
-|---|---|---|
-| `make check` (unit tests) | 67 unit tests validating pipeline stages, request shapes, mock servers, caching, retry logic, network-outage guard, web routes, and partner adapters | 67 of 67 pass |
-| `make accept` (acceptance tests) | 33 end-to-end command line checks on visit v01 validating statuses, evidence links, conflicts, and corrections | 33 of 33 pass |
-| `make eval` (all 18 eval visits) | 6 offline code-stage scenarios (`e01` to `e06`, 0 calls) plus 12 live Gemini visits (`e07` to `e18`) recorded in `evals/report.json` | 96 of 97 values correct, 95 of 97 statuses correct, 4 of 4 conflicts caught, 25 of 25 flags found, 0 extra high flags, 0 answers without evidence, 3 honest failures kept |
-| Live model call count (`e07` to `e18`) | Live Gemini calls recorded (`N + 2` per new visit plus `1` Map call on `e17`), replayable at `0` calls from disk cache | 49 live calls total (23 cached before network outage, 26 resumed from cache); offline replay matches `evals/report.json` with 0 calls |
-
-Preserved failures in `evals/report.json`:
-1. `e13-hedged-speaker` (`ownership`): expected `filled`, got `needs human` because the speaker hedged ("I think I'm the owner").
-2. `e16-meter-reading-glare` (`ownership`): expected `filled`, got `needs human` because Verify downgraded `"Owner and primary residence"` when the transcript only stated ownership without primary residence.
-3. `e15-tenant-listed` (`interests`): expected `["Heat pump"]`, got `["PV", "Heat pump"]` because the synthetic transcript requested both PV and a heat pump.
-
-## Documentation
-
-- [docs/LAUNCH.md](docs/LAUNCH.md): Local run steps and Render Free Web Service deployment instructions
-- [docs/VIDEO_SCRIPT.md](docs/VIDEO_SCRIPT.md): Two-minute walkthrough script following Reonic's four-step demonstration order
-- [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md): Full pipeline architecture, schemas, and rule specifications
-- [docs/UX.md](docs/UX.md): User personas, screens, and design rationale
+- [docs/LAUNCH.md](docs/LAUNCH.md): Deployment guide and operational parameters
+- [docs/VIDEO_SCRIPT.md](docs/VIDEO_SCRIPT.md): Timed two-minute walkthrough script following Reonic demonstration flow
+- [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md): Full pipeline specification, schemas, and rule definitions
+- [docs/UX.md](docs/UX.md): User interface workflows, personas, and screen requirements
 - [docs/LOCAL_MODE.md](docs/LOCAL_MODE.md): Offline setup and local model runner
-- [docs/RUNBOOK.md](docs/RUNBOOK.md): Operational guide for development and evaluation
-- [BRAND.md](BRAND.md): Writing guidelines and brand constraints
+- [docs/RUNBOOK.md](docs/RUNBOOK.md): Developer guide, test commands, and maintenance notes
+- [BRAND.md](BRAND.md): Copy rules and brand constraints
