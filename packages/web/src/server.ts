@@ -211,21 +211,26 @@ function loadVisitFilled(id: string, dir: string, req?: IncomingMessage): Filled
   return base && req ? applyBrowserState(dir, id, base, req) : base;
 }
 
-function readBody(req: IncomingMessage): Promise<Buffer> {
+function readBody(
+  req: IncomingMessage,
+  maxBytes = MAX_UPLOAD,
+  tooLargeMessage = "That file is larger than 10 MB. Nothing was saved.",
+): Promise<Buffer> {
+  const hardAbort = Math.max(MAX_HARD_ABORT, maxBytes + 7 * 1024 * 1024);
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let size = 0;
     let overflow = false;
     req.on("data", (c: Buffer) => {
       size += c.length;
-      if (size > MAX_HARD_ABORT) {
+      if (size > hardAbort) {
         overflow = true;
         chunks.length = 0;
-        reject(new Error("That file is larger than 10 MB. Nothing was saved."));
+        reject(new Error(tooLargeMessage));
         req.destroy();
         return;
       }
-      if (size > MAX_UPLOAD) {
+      if (size > maxBytes) {
         overflow = true;
         chunks.length = 0;
         return;
@@ -233,7 +238,7 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
       chunks.push(c);
     });
     req.on("end", () => {
-      if (overflow) reject(new Error("That file is larger than 10 MB. Nothing was saved."));
+      if (overflow) reject(new Error(tooLargeMessage));
       else resolve(Buffer.concat(chunks));
     });
     req.on("error", reject);
@@ -346,12 +351,18 @@ function newVisitPage(): string {
 
   <div class="panel">
     <div class="step-row"><span class="step-num">2</span><h2>Add the conversation</h2></div>
-    <p class="muted">Upload the transcript file, or paste the text.</p>
-    <div class="row" style="margin-bottom:var(--space-2)">
-      <label for="transcript" class="button">Upload transcript file</label>
+    <p class="muted">Record audio, upload a recording or transcript file, or paste the text.</p>
+    <div class="row" style="margin-bottom:var(--space-2);align-items:center">
+      <button type="button" id="record-btn">Record</button>
+      <button type="button" id="stop-record-btn" hidden>Stop</button>
+      <span id="record-timer" class="muted" hidden>0:00</span>
+      <label for="audio-upload" class="button" style="margin-bottom:0">Upload a recording</label>
+      <input type="file" id="audio-upload" accept=".m4a,.mp3,.wav,.webm,audio/mp4,audio/x-m4a,audio/mpeg,audio/mp3,audio/wav,audio/webm" class="sr-only">
+      <label for="transcript" class="button" style="margin-bottom:0">Upload transcript file</label>
       <input type="file" id="transcript" accept=".json,.txt,application/json,text/plain" class="sr-only">
       <span id="transcript-file-name" class="muted" role="status"></span>
     </div>
+    <p class="reason" id="audio-status" role="status"></p>
     <div class="field" style="margin-bottom:0">
       <label for="transcript-text" class="sr-only">Conversation text</label>
       <textarea id="transcript-text" rows="4" style="width:100%" placeholder="Paste the conversation text here..."></textarea>
@@ -414,12 +425,152 @@ dropZone.addEventListener("drop", (e) => {
 const transcriptInput = document.getElementById("transcript");
 const transcriptNameEl = document.getElementById("transcript-file-name");
 const transcriptTextEl = document.getElementById("transcript-text");
+const recordBtn = document.getElementById("record-btn");
+const stopRecordBtn = document.getElementById("stop-record-btn");
+const recordTimerEl = document.getElementById("record-timer");
+const audioUploadInput = document.getElementById("audio-upload");
+const audioStatusEl = document.getElementById("audio-status");
 let loadedTranscriptText = "";
 transcriptInput.addEventListener("change", async (e) => {
   const file = e.target.files && e.target.files[0];
   if (!file) return;
   loadedTranscriptText = await file.text();
   transcriptNameEl.textContent = file.name;
+});
+
+function guessAudioMime(filename) {
+  const lower = String(filename || "").toLowerCase();
+  if (lower.endsWith(".m4a")) return "audio/mp4";
+  if (lower.endsWith(".mp3")) return "audio/mpeg";
+  if (lower.endsWith(".wav")) return "audio/wav";
+  if (lower.endsWith(".ogg")) return "audio/ogg";
+  return "audio/webm";
+}
+
+function extForMime(mime) {
+  const base = String(mime || "").split(";")[0].trim().toLowerCase();
+  if (base === "audio/mp4" || base === "audio/x-m4a" || base === "audio/aac") return ".m4a";
+  if (base === "audio/mpeg" || base === "audio/mp3") return ".mp3";
+  if (base === "audio/wav" || base === "audio/x-wav" || base === "audio/wave") return ".wav";
+  if (base === "audio/ogg") return ".ogg";
+  return ".webm";
+}
+
+async function uploadAndTranscribe(blobOrFile, filename, mime) {
+  if (!blobOrFile || blobOrFile.size === 0) {
+    audioStatusEl.textContent = "Recording is empty. Nothing was sent.";
+    return;
+  }
+  if (blobOrFile.size > 25 * 1024 * 1024) {
+    audioStatusEl.textContent = "Recording is larger than 25 MB. Nothing was sent.";
+    return;
+  }
+  audioStatusEl.textContent = "Transcribing your recording";
+  recordBtn.disabled = true;
+  audioUploadInput.disabled = true;
+  try {
+    const qs = "?filename=" + encodeURIComponent(filename);
+    const target = location.hostname.endsWith(".vercel.app") ? "/upload-proxy/transcribe" + qs : "/transcribe" + qs;
+    const headers = mime ? { "content-type": mime } : {};
+    const res = await fetch(target, { method: "POST", headers, body: blobOrFile });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      audioStatusEl.textContent = data.error || "Could not transcribe the recording.";
+      return;
+    }
+    const returnedText = String(data.text || "").trim();
+    if (returnedText) {
+      const existing = transcriptTextEl.value.trim();
+      transcriptTextEl.value = existing ? existing + "\\n" + returnedText : returnedText;
+      audioStatusEl.textContent = "Transcript added. You can edit it below.";
+    } else {
+      audioStatusEl.textContent = "No speech was heard in the recording.";
+    }
+  } catch {
+    audioStatusEl.textContent = "Could not reach the transcription service.";
+  } finally {
+    recordBtn.disabled = false;
+    audioUploadInput.disabled = false;
+  }
+}
+
+let activeRecorder = null;
+let activeStream = null;
+let recordIntervalId = null;
+
+function formatElapsed(ms) {
+  const sec = Math.floor(ms / 1000);
+  return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
+}
+
+recordBtn.addEventListener("click", async () => {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") {
+    audioStatusEl.textContent = "Recording is not supported in this browser. Upload a recording instead.";
+    return;
+  }
+  audioStatusEl.textContent = "";
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch {
+    audioStatusEl.textContent = "Microphone access was denied or unavailable.";
+    return;
+  }
+  const mimeCandidates = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"];
+  let chosenMime = "";
+  if (typeof MediaRecorder.isTypeSupported === "function") {
+    for (const cand of mimeCandidates) {
+      if (MediaRecorder.isTypeSupported(cand)) { chosenMime = cand; break; }
+    }
+  }
+  const chunks = [];
+  const recorder = chosenMime ? new MediaRecorder(stream, { mimeType: chosenMime }) : new MediaRecorder(stream);
+  activeRecorder = recorder;
+  activeStream = stream;
+  recorder.addEventListener("dataavailable", (ev) => {
+    if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+  });
+  recorder.addEventListener("stop", async () => {
+    if (recordIntervalId) { clearInterval(recordIntervalId); recordIntervalId = null; }
+    if (activeStream) {
+      for (const track of activeStream.getTracks()) track.stop();
+      activeStream = null;
+    }
+    activeRecorder = null;
+    stopRecordBtn.hidden = true;
+    recordTimerEl.hidden = true;
+    const actualMime = recorder.mimeType || chosenMime || "audio/webm";
+    const blob = new Blob(chunks, { type: actualMime });
+    await uploadAndTranscribe(blob, "recording" + extForMime(actualMime), actualMime);
+  });
+  const startedAt = Date.now();
+  recordTimerEl.textContent = "0:00";
+  recordTimerEl.hidden = false;
+  stopRecordBtn.hidden = false;
+  recordBtn.disabled = true;
+  recordIntervalId = setInterval(() => {
+    recordTimerEl.textContent = formatElapsed(Date.now() - startedAt);
+  }, 250);
+  recorder.start(1000);
+});
+
+stopRecordBtn.addEventListener("click", () => {
+  if (activeRecorder && activeRecorder.state !== "inactive") {
+    activeRecorder.stop();
+  }
+});
+
+audioUploadInput.addEventListener("change", async (e) => {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  if (file.size > 25 * 1024 * 1024) {
+    audioStatusEl.textContent = "Recording is larger than 25 MB. Nothing was sent.";
+    audioUploadInput.value = "";
+    return;
+  }
+  const mime = file.type || guessAudioMime(file.name);
+  await uploadAndTranscribe(file, file.name, mime);
+  audioUploadInput.value = "";
 });
 
 const changeBtn = document.getElementById("change-checklist-btn");

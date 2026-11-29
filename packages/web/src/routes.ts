@@ -6,6 +6,7 @@ import { openCausesRoute } from "./open-causes.ts";
 import { handleResults } from "./results.ts";
 import { siteRoute } from "./site-route.ts";
 import { speechRoute } from "./speech-route.ts";
+import { transcribeRoute } from "./transcribe-route.ts";
 import { getUpstreamUrl, probeUpstreamHealth } from "./upstream-proxy.ts";
 
 export interface RouteContext {
@@ -25,7 +26,7 @@ export interface RouteContext {
   json: (res: ServerResponse, status: number, data: unknown) => void;
   redirect: (res: ServerResponse, to: string) => void;
   page: (title: string, body: string, here?: string) => string;
-  readBody: (req: IncomingMessage) => Promise<Buffer>;
+  readBody: (req: IncomingMessage, maxBytes?: number, tooLargeMessage?: string) => Promise<Buffer>;
 }
 
 export type RouteHandler = (ctx: RouteContext) => Promise<boolean> | boolean;
@@ -55,7 +56,7 @@ const healthRoute: RouteHandler = async (ctx) => {
 export const PUBLIC_ROUTES: RouteHandler[] = [healthRoute, siteRoute];
 
 /** Workspace routes checked after session auth and before built-in routes. */
-export const WORKSPACE_ROUTES: RouteHandler[] = [demoActionsHandler, handleResults, speechRoute, openCausesRoute];
+export const WORKSPACE_ROUTES: RouteHandler[] = [demoActionsHandler, handleResults, speechRoute, transcribeRoute, openCausesRoute];
 
 /** Run registered route handlers until one handles the request. */
 export async function runRoutes(handlers: RouteHandler[], ctx: RouteContext): Promise<boolean> {

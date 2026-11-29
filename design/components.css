@@ -23,6 +23,7 @@ p{margin:0 0 var(--space-1);max-width:var(--measure)}
 .muted,.reason{color:var(--muted)}
 .reason{font-size:var(--size-small);margin-top:.25rem}
 button,.button{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;font:inherit;font-weight:700;min-height:48px;padding:.5rem 1.35rem;border-radius:var(--radius-button);border:2px solid var(--ink);background:var(--paper);color:var(--ink);cursor:pointer;transition:background .12s,color .12s}
+button[hidden],.button[hidden]{display:none}
 button.primary,.button.primary{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}
 button:hover,.button:hover{background:var(--surface)}
 button.primary:hover,.button.primary:hover{background:var(--brand-hover);border-color:var(--brand-hover)}
