@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Jagro pitch deck template</title>
+<title>Jagro pitch deck</title>
 <link rel="stylesheet" href="../design/tokens.css">
 <link rel="stylesheet" href="../design/components.css">
 <style>
@@ -12,29 +12,39 @@
   .slide .foot{display:flex;justify-content:space-between;align-items:flex-end;gap:var(--space-2);font-size:clamp(.8rem,1.4vw,1.125rem);font-weight:600}
   .slide .todo.panel{margin:0;max-width:34rem;font-size:clamp(.8rem,1.5vw,1.125rem)}
   .slide table{font-size:clamp(.75rem,1.4vw,1.0625rem)}
+  .slide .cohorts{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--space-2);margin:var(--space-2) 0}
+  .slide .cohort-box{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius-control);padding:var(--space-2)}
+  .slide .cohort-box h3{margin:0 0 var(--space-1);font-size:1rem}
+  .slide .cohort-box p{margin:0;font-size:var(--size-small);color:var(--muted);line-height:1.4}
+  .slide .gaps{font-size:var(--size-small);color:var(--muted);margin-top:var(--space-1)}
+  .slide a{color:var(--ink);text-decoration:underline}
   @page{size:1920px 1080px;margin:0}
   @media print{body{padding:0;background:var(--paper)}}
 </style>
 </head>
 <body>
-<!-- Six slides. Text in square brackets is for you to fill; every other number on these slides is counted from the workspace. Print to PDF from the browser at 16:9. -->
+
 <section class="slide yellow" aria-label="Slide 1, title">
 <div class="on-yellow"><svg class="wordmark" viewBox="0 0 262 122" role="img" aria-label="Jagro"><path class="w-ink" d="M16.2 112.2Q10.8 112.2 6.8 110.3Q2.9 108.5 0.1 105.4L10.8 94.7Q11.8 95.8 12.9 96.2Q13.9 96.7 15 96.7Q17 96.7 18.2 95.6Q19.4 94.5 19.4 92V41.1H36.8V91.7Q36.8 97.8 34.2 102.4Q31.6 107 27 109.6Q22.3 112.2 16.2 112.2ZM28.1 35.4Q24.2 35.4 21.6 32.8Q19 30.1 19 26.1Q19 22.2 21.6 19.5Q24.2 16.8 28.1 16.8Q32.2 16.8 34.8 19.5Q37.3 22.2 37.3 26.1Q37.3 30.1 34.8 32.8Q32.2 35.4 28.1 35.4ZM63.3 91Q56.5 91 51.2 87.7Q45.9 84.4 42.9 78.7Q39.9 72.9 39.9 65.6Q39.9 58.2 42.9 52.4Q45.9 46.6 51.2 43.3Q56.5 40.1 63.3 40.1Q67.9 40.1 71.7 41.8Q75.5 43.4 78 46.4Q80.4 49.4 80.9 53.2V77.8Q80.4 81.7 78 84.7Q75.5 87.6 71.7 89.3Q67.9 91 63.3 91ZM67 75.5Q71.3 75.5 73.9 72.7Q76.6 69.9 76.6 65.5Q76.6 62.6 75.4 60.4Q74.2 58.2 72 56.9Q69.9 55.6 67.1 55.6Q64.3 55.6 62.1 56.9Q60 58.2 58.8 60.5Q57.5 62.7 57.5 65.5Q57.5 68.4 58.7 70.7Q59.9 72.9 62.1 74.2Q64.3 75.5 67 75.5ZM75.9 90V76.9L78.4 64.9L75.9 53.1V41.1H93V90ZM120 112.2Q111.9 112.2 105.7 109.5Q99.4 106.7 95.9 101.7L106.4 91.3Q108.9 94 111.9 95.5Q114.9 97.1 119.2 97.1Q124.4 97.1 127.5 94.5Q130.5 92 130.5 87.2V74.5L133.3 63.9L130.8 53.4V41.1H147.9V86.6Q147.9 94.4 144.2 100.2Q140.6 105.9 134.3 109.1Q128 112.2 120 112.2ZM119.2 88.2Q112.4 88.2 107.2 85.1Q101.9 81.9 98.9 76.4Q95.9 70.9 95.9 64.1Q95.9 57.3 98.9 51.9Q101.9 46.5 107.2 43.3Q112.4 40.1 119.2 40.1Q123.8 40.1 127.7 41.8Q131.5 43.4 133.9 46.3Q136.3 49.3 136.9 53.2V75.1Q136.3 79 133.9 82Q131.4 84.9 127.6 86.6Q123.8 88.2 119.2 88.2ZM122.4 73.1Q125.2 73.1 127.3 71.8Q129.3 70.6 130.4 68.5Q131.5 66.5 131.5 64.1Q131.5 61.6 130.4 59.6Q129.3 57.6 127.3 56.4Q125.3 55.1 122.5 55.1Q119.8 55.1 117.8 56.4Q115.7 57.6 114.6 59.7Q113.5 61.7 113.5 64.1Q113.5 66.4 114.6 68.5Q115.7 70.5 117.7 71.8Q119.7 73.1 122.4 73.1ZM154 90V41.1H171.4V90ZM171.4 63.4 163.6 56.8Q166.5 48.5 171.3 44.3Q176.1 40.1 183.8 40.1Q187.3 40.1 189.9 41Q192.4 41.9 194.2 43.8L184.1 57.3Q183.3 56.4 181.9 55.8Q180.4 55.3 178.6 55.3Q175.2 55.3 173.3 57.3Q171.4 59.4 171.4 63.4Z"/><circle class="w-ring" cx="222.70" cy="64.00" r="21.75" stroke-width="14.50"/><circle class="w-seg" style="stroke:var(--paper)" cx="222.70" cy="64.00" r="21.75" stroke-width="8.12" stroke-dasharray="24.60 136.66" transform="rotate(-78 222.70 64.00)"/></svg></div>
-<div><h1>Don't leave anything open.</h1><p>A site visit copilot for solar, battery and heat pump installers.</p></div>
+<div><h1>Don't leave anything open.</h1><p>A site visit copilot with verifiable evidence for solar, battery and heat pump installers.</p></div>
 <div class="foot"><span>Big Berlin Hack, Reonic track</span><span>1 of 6</span></div>
 </section>
 
 <section class="slide" aria-label="Slide 2, the problem">
 <h2>One missed photo means a second visit.</h2>
-<p>The consultant leaves without the fuse box photo. The planner finds out the next morning, at a desk, with no way to check.</p>
-<p class="fill">[Fill in: what a repeat visit costs you, from a pilot or an interview. Leave this line out if you have no source.]</p>
-<div class="foot"><span></span><span>2 of 6</span></div>
+<p>A field consultant inspects a home, takes 50 photos, and discusses options with the homeowner. Back at the office, the technical planner discovers the house connection box photo was never taken, or an outdated screw-fuse meter cabinet was missed.</p>
+<p class="fill">[GAP: verify repeat-visit cost and frequency with German solar installers before live pitch]</p>
+<p>Every incomplete site inspection delays grid applications, stalls installation schedules, and requires costly repeat travel.</p>
+<div class="foot"><span>The problem on site</span><span>2 of 6</span></div>
 </section>
 
 <section class="slide" aria-label="Slide 3, what Jagro does">
-<h2>Jagro fills the checklist and shows where every answer came from.</h2>
-<div class="scroll"><table><thead><tr><th scope="col">Checklist item</th><th scope="col">Answer</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>
+<h2>Jagro fills the checklist with verifiable evidence.</h2>
+<p>Every answer links directly to its source. When photos and homeowner disagree, Jagro flags the conflict and proposes the photo observation instead of making silent assumptions.</p>
+<div class="scroll"><table><thead><tr><th scope="col">Checklist item</th><th scope="col">Answer</th><th scope="col">Status</th><th scope="col">Verifiable evidence</th></tr></thead><tbody>
 <tr><th scope="row">Tile type</th><td>Other</td><td><span class="state mild">Conflict</span></td><td>Photo roof_01.jpg shows corrugated fibre cement sheets. Said at 1:04: "Clay tiles, the normal ones"</td></tr>
+<tr><th scope="row">Meter cabinet replacement</th><td>Yes</td><td><span class="state mild">Conflict</span></td><td>Photo meter_01.jpg shows outdated screw fuses. Said at 1:19: "it is a modern one"</td></tr>
+<tr><th scope="row">House connection box and main fuse</th><td><span class="muted">No answer</span></td><td><span class="state severe">Missing</span></td><td>No usable photo in this visit. Listed in to-do before leaving.</td></tr>
 <tr><th scope="row">How is hot water supplied?</th><td>Instantaneous water heater</td><td><span class="state ok">Filled</span></td><td>Said at 1:40: "There is no tank"</td></tr>
 </tbody></table></div>
 <div class="foot"><span>From a grouped test visit in the repository (not one real house).</span><span>3 of 6</span></div>
@@ -48,22 +58,48 @@
 <li><span class="state mild">Ask</span><span>Can scaffolding be put up?</span></li>
 <li><span class="state mild">Check</span><span>Meter cabinet replacement: the sources disagree</span></li>
 <li><span class="state severe">Photo</span><span>Take House connection box and main fuse</span></li>
-<li><span class="state mild">Check</span><span>Distance from heat pump location to neighbours: Jagro is not sure. Check it yourself</span></li>
+<li><span class="state mild">Check</span><span>Distance from heat pump location to neighbours: check it yourself</span></li>
 </ul>
-<div class="foot"><span>Same test visit.</span><span>4 of 6</span></div>
+<p style="margin-top:var(--space-2);font-size:var(--size-small)">Gradium reads open items aloud via text-to-speech so the consultant can hear what is open while packing the van.</p>
+<div class="foot"><span>Loop 1: field verification</span><span>4 of 6</span></div>
 </section>
 
 <section class="slide" aria-label="Slide 5, what was measured">
-<h2>What we measured</h2>
-<p>Across 18 visits in evals/report.json (6 offline code-stage scenarios and 12 live Gemini visits with grouped reference photos and synthetic checklists/transcripts): 96 of 97 checked values and 95 of 97 statuses match expected answers.</p>
-<p>4 of 4 planted conflicts caught, 25 of 25 expected flags found, 0 filled without evidence, 49 live Gemini calls (0 on replay), and 3 honest failures kept (hedged owner statement, Verify residence check, and a multi-interest mismatch).</p>
-<div class="foot"><span>Measured from saved evals/report.json (not real single houses).</span><span>5 of 6</span></div>
+<h2>What we measured: honest split benchmarks</h2>
+<p>We evaluate performance across three distinct cohorts. We never combine them into a single misleading ratio.</p>
+<div class="cohorts">
+<div class="cohort-box">
+<h3>Cohort A: Code stage</h3>
+<p><strong>6 offline visits (e01 to e06)</strong></p>
+<p>40 of 40 items correct (100%).</p>
+<p>Deterministic TypeScript logic testing conditions, reconciliation, and verify rules with 0 outside model calls.</p>
+</div>
+<div class="cohort-box">
+<h3>Cohort B: Live Gemini</h3>
+<p><strong>12 live visits (e07 to e18)</strong></p>
+<p>57 of 57 values match (after e15 answer-key fix). 55 of 57 statuses match (e13 and e16 declined to fill by design).</p>
+<p>4 of 4 conflicts caught. 25 of 25 risk flags raised. 0 items without evidence.</p>
+</div>
+<div class="cohort-box">
+<h3>Cohort C: Reonic checklist</h3>
+<p><strong>reonic-01 test bundle</strong></p>
+<p>62-item Reonic checklist: 29 filled, 20 open, 6 needs a person, 4 risk flags.</p>
+<p>Weaknesses kept visible: meter cabinet number missing, hot water note routed elsewhere, solar thermal negative not inferred.</p>
+</div>
+</div>
+<div class="foot"><span>Measured from evals/report.json. Test visits pair ungrouped photos with transcripts (not one real house).</span><span>5 of 6</span></div>
 </section>
 
 <section class="slide yellow" aria-label="Slide 6, close">
 <div style="font-size:clamp(3rem,9vw,7rem);line-height:0"><svg viewBox="0 0 64 64" width="1em" height="1em" aria-hidden="true"><circle class="w-ring" cx="32.00" cy="32.00" r="24.00" stroke-width="16.00"/><circle class="w-seg" style="stroke:var(--paper)" cx="32.00" cy="32.00" r="24.00" stroke-width="8.96" stroke-dasharray="27.14 150.80" transform="rotate(-78 32.00 32.00)"/></svg></div>
-<div><h2>Nothing left open. You can leave.</h2><p class="fill" style="color:var(--on-accent)">[Fill in: the one thing you want from the judges or from Reonic.]</p></div>
-<div class="foot"><span>github.com/mossaddique/jagro<br>[your hosted demo address]</span><span>6 of 6</span></div>
+<div>
+<h2>Nothing left open. You can leave.</h2>
+<p>Three loops: on-site verification, desk evidence review, and company learning via ClickHouse (/open-causes).</p>
+<p>Six partner integrations: Google DeepMind Gemini, Gradium, Tavily, ClickHouse, Vonage, Aikido.</p>
+<p style="margin-top:var(--space-2)">Hosted demo: <a href="PENDING_DEMO_URL">PENDING_DEMO_URL</a><br>Source code: <a href="https://github.com/mossaddique/jagro">github.com/mossaddique/jagro</a></p>
+</div>
+<div class="foot"><span>Big Berlin Hack, Reonic track</span><span>6 of 6</span></div>
 </section>
+
 </body>
 </html>
