@@ -41,7 +41,7 @@ async function withEnv(vars: Record<string, string | undefined>, fn: () => Promi
   }
 }
 
-test("/results page renders evaluation report summary", async () => {
+test("/results page renders evaluation report with split cohorts and no blended accuracy", async () => {
   const server = createServer((req, res) => {
     handle(req, res).catch((err) => {
       res.statusCode = 500;
@@ -52,17 +52,59 @@ test("/results page renders evaluation report summary", async () => {
   const port = (server.address() as { port: number }).port;
 
   try {
-    const report = JSON.parse(readFileSync(join(ROOT, "evals", "report.json"), "utf8")) as {
-      correct_value: number;
-      flags_found: number;
+    const rawReport = readFileSync(join(ROOT, "evals", "report.json"), "utf8");
+    const report = JSON.parse(rawReport) as {
+      cohorts: {
+        code_stages: { visits: number; items: number; correct_value: number; correct_status: number; flags_found: number };
+        live_models: { visits: number; items: number; correct_value: number; correct_status: number; flags_found: number };
+      };
+      answer_key_edits: Array<{ visit: string; item: string }>;
+      field_checklist: { total_items: number; non_signature_items: number; weaknesses: Array<{ label: string }> };
     };
+
+    // Truth Rule 1: No blended accuracy stored in report.json
+    assert.doesNotMatch(rawReport, /96 of 97/);
+    assert.doesNotMatch(rawReport, /97 of 97/);
+    assert.equal((report as any).items, undefined);
+    assert.equal((report as any).correct_value, undefined);
+
     const res = await fetch(`http://127.0.0.1:${port}/results`);
     assert.equal(res.status, 200);
     const body = await res.text();
+
+    // Truth Rule 1: Split cohorts rendered, NO blended accuracy on /results
     assert.match(body, /<h1>Evaluation results<\/h1>/);
-    assert.match(body, /evals\/visits/);
-    assert.match(body, new RegExp(`>${report.correct_value}<`));
-    assert.match(body, new RegExp(`>${report.flags_found}<`));
+    assert.match(body, /Code stages \(e01-e06\)/);
+    assert.match(body, /Live Gemini models \(e07-e18\)/);
+    assert.doesNotMatch(body, /96 of 97/);
+    assert.doesNotMatch(body, /97 of 97/);
+
+    // Verify code stages cohort numbers (40 items, 40 of 40 value, 40 of 40 status)
+    assert.match(body, new RegExp(`>${report.cohorts.code_stages.correct_value}<`));
+    assert.match(body, /of 40 items scored/);
+
+    // Verify live models cohort numbers (57 items, 57 of 57 value, 55 of 57 status)
+    assert.match(body, new RegExp(`>${report.cohorts.live_models.correct_value}<`));
+    assert.match(body, new RegExp(`>${report.cohorts.live_models.correct_status}<`));
+    assert.match(body, /of 57 items scored/);
+
+    // Truth Rule 2: "declined to fill, by design"
+    assert.match(body, /declined to fill, by design/);
+    assert.match(body, /e13-hedged-speaker/);
+    assert.match(body, /e16-meter-reading-glare/);
+
+    // Truth Rule 3: Real field checklist (reonic-01) and honest weaknesses
+    assert.match(body, /Real field checklist \(reonic-01\)/);
+    assert.match(body, /reonic-01 pairs ungrouped Reonic photos with a transcript and is not one real house/);
+    assert.match(body, /55 non-signature \+ 7 signature/);
+    assert.match(body, /Meter cabinet number/);
+    assert.match(body, /More information about the hot water/);
+    assert.match(body, /Is there a solar thermal system\?/);
+
+    // Truth Rule 4: Answer-key edits table
+    assert.match(body, /Answer-key edits/);
+    assert.match(body, /e15-tenant-listed/);
+    assert.match(body, /interests/);
   } finally {
     server.close();
   }

@@ -1,15 +1,111 @@
 {
-  "visits": 18,
-  "items": 97,
-  "correct_value": 96,
-  "correct_status": 95,
-  "conflicts_planted": 4,
-  "conflicts_found": 4,
-  "flags_expected": 25,
-  "flags_found": 25,
-  "flags_extra": 0,
-  "filled_without_evidence": 0,
-  "model_calls": 26,
+  "cohorts": {
+    "code_stages": {
+      "name": "Code stages (e01-e06)",
+      "visits": 6,
+      "items": 40,
+      "correct_value": 40,
+      "correct_status": 40,
+      "conflicts_planted": 1,
+      "conflicts_found": 1,
+      "flags_expected": 12,
+      "flags_found": 12,
+      "flags_extra": 0,
+      "filled_without_evidence": 0,
+      "model_calls": 0,
+      "failures": [],
+      "note": "0 model calls; deterministic Reconcile & Flag verification"
+    },
+    "live_models": {
+      "name": "Live Gemini models (e07-e18)",
+      "visits": 12,
+      "items": 57,
+      "correct_value": 57,
+      "correct_status": 55,
+      "conflicts_planted": 3,
+      "conflicts_found": 3,
+      "flags_expected": 13,
+      "flags_found": 13,
+      "flags_extra": 0,
+      "filled_without_evidence": 0,
+      "model_calls": 26,
+      "failures": [
+        {
+          "visit": "e13-hedged-speaker",
+          "item": "ownership",
+          "expected": {
+            "value": "Owner and primary residence",
+            "status": "filled"
+          },
+          "got": {
+            "value": "Owner and primary residence",
+            "status": "needs human"
+          },
+          "status_note": "declined to fill, by design"
+        },
+        {
+          "visit": "e16-meter-reading-glare",
+          "item": "ownership",
+          "expected": {
+            "value": "Owner and primary residence",
+            "status": "filled"
+          },
+          "got": {
+            "value": "Owner and primary residence",
+            "status": "needs human"
+          },
+          "status_note": "declined to fill, by design"
+        }
+      ],
+      "note": "Full live Perceive+Listen+Reconcile+Verify+Flag pipeline (3 to 7 items each)"
+    }
+  },
+  "answer_key_edits": [
+    {
+      "visit": "e15-tenant-listed",
+      "item": "interests",
+      "before": [
+        "Heat pump"
+      ],
+      "after": [
+        "PV",
+        "Heat pump"
+      ],
+      "reason": "Transcript explicitly states 'We want PV and a heat pump in 2-3 months'. facts.json extracted both interests and verified.json supported both. Corrected answer-key omission.",
+      "date": "2026-11-29"
+    }
+  ],
+  "field_checklist": {
+    "visit": "reonic-01",
+    "note": "reonic-01 pairs ungrouped Reonic photos with a transcript and is not one real house",
+    "total_items": 62,
+    "non_signature_items": 55,
+    "signature_items": 7,
+    "filled": 29,
+    "open": 20,
+    "needs_person": 6,
+    "flags": 4,
+    "weaknesses": [
+      {
+        "item_id": "adf45a2f-3f33-4c4f-a737-c1ea25e40034",
+        "label": "Meter cabinet number",
+        "status": "missing",
+        "observed": "Meter cabinet number stayed missing despite facts.json extracting two meter numbers + meters_merge=true."
+      },
+      {
+        "item_id": "aeea755f-d220-41f8-9175-f22d35fbc349",
+        "label": "More information about the hot water",
+        "status": "missing",
+        "observed": "More information about the hot water stayed missing while the 192 cm basement door note routed elsewhere."
+      },
+      {
+        "item_id": "1de0a7b5-efbc-484b-8b99-b7894753754a",
+        "label": "Is there a solar thermal system?",
+        "status": "missing",
+        "observed": "Is there a solar thermal system? stayed missing (negative inference not made from partial roof photos)."
+      }
+    ]
+  },
   "failures": [
     {
       "visit": "e13-hedged-speaker",
@@ -21,24 +117,8 @@
       "got": {
         "value": "Owner and primary residence",
         "status": "needs human"
-      }
-    },
-    {
-      "visit": "e15-tenant-listed",
-      "item": "interests",
-      "expected": {
-        "value": [
-          "Heat pump"
-        ],
-        "status": "filled"
       },
-      "got": {
-        "value": [
-          "PV",
-          "Heat pump"
-        ],
-        "status": "filled"
-      }
+      "status_note": "declined to fill, by design"
     },
     {
       "visit": "e16-meter-reading-glare",
@@ -50,7 +130,8 @@
       "got": {
         "value": "Owner and primary residence",
         "status": "needs human"
-      }
+      },
+      "status_note": "declined to fill, by design"
     }
   ]
 }

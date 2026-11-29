@@ -22,11 +22,13 @@ export interface RouteContext {
 
 export type RouteHandler = (ctx: RouteContext) => Promise<boolean> | boolean;
 
+import { handleResults } from "./results.ts";
+
 /** Unauthenticated routes checked before session auth (for example one-time upload links). */
 export const PUBLIC_ROUTES: RouteHandler[] = [];
 
 /** Workspace routes checked after session auth and before built-in routes. */
-export const WORKSPACE_ROUTES: RouteHandler[] = [];
+export const WORKSPACE_ROUTES: RouteHandler[] = [handleResults];
 
 /** Run registered route handlers until one handles the request. */
 export async function runRoutes(handlers: RouteHandler[], ctx: RouteContext): Promise<boolean> {
@@ -35,3 +37,5 @@ export async function runRoutes(handlers: RouteHandler[], ctx: RouteContext): Pr
   }
   return false;
 }
+
+
