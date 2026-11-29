@@ -35,6 +35,7 @@ import {
   startVerify,
   synthesizeSpeech,
   verifySession,
+  videoFrameLabelFromFilename,
   vonageStatus,
   vonageSmsStatus,
 } from "../../providers/src/index.ts";
@@ -45,6 +46,7 @@ import { renderQrSvg } from "./qr.ts";
 import { PUBLIC_ROUTES, runRoutes, WORKSPACE_ROUTES, type RouteContext } from "./routes.ts";
 import { getUpstreamUrl, tryProxyToUpstream } from "./upstream-proxy.ts";
 import "./upload-links.ts";
+import { renderVideoIntakeControlsHtml, renderVideoIntakeScript } from "./video-intake.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const DATA_DIR = process.env.JAGRO_DATA_DIR || join(ROOT, "data");
@@ -349,6 +351,7 @@ function newVisitPage(): string {
     <input type="file" id="photos" accept="image/*" multiple class="sr-only">
     <p class="reason" id="photo-count" role="status">No photos added yet.</p>
     <div class="thumbs" id="photo-thumbs"></div>
+    ${renderVideoIntakeControlsHtml()}
   </div>
 
   <div class="panel">
@@ -574,6 +577,7 @@ audioUploadInput.addEventListener("change", async (e) => {
   await uploadAndTranscribe(file, file.name, mime);
   audioUploadInput.value = "";
 });
+${renderVideoIntakeScript()}
 
 const changeBtn = document.getElementById("change-checklist-btn");
 const pickerEl = document.getElementById("checklist-picker");
@@ -600,6 +604,10 @@ function buildTranscriptPayload(rawText) {
   } catch {}
   const lines = trimmed.split(/\\r?\\n+/).map((s) => s.trim()).filter(Boolean);
   const segments = lines.map((line, idx) => {
+    const tm = line.match(/^\\[(\\d+):(\\d{2})\\]\\s*([A-Za-z][A-Za-z0-9 ]{0,24}):\\s*(.+)$/);
+    if (tm) {
+      return { timeSeconds: Number(tm[1]) * 60 + Number(tm[2]), speaker: tm[3].trim(), text: tm[4].trim() };
+    }
     const m = line.match(/^([A-Za-z][A-Za-z0-9 ]{1,24}):\\s*(.+)$/);
     return m
       ? { timeSeconds: (idx + 1) * 8, speaker: m[1].trim(), text: m[2].trim() }
@@ -869,8 +877,12 @@ function cleanUserText(s: string): string {
 }
 
 function evidenceHtml(e: Evidence, id: string, dir: string): string {
-  if (e.type === "photo" && !existsSync(join(dir, "photos", safeName(e.ref)))) return `<li class="ev"><span>Checked from visit photo</span></li>`;
-  if (e.type === "photo") return `<li class="ev"><a href="/visits/${esc(id)}/photos/${esc(e.ref)}" target="_blank" rel="noopener"><img src="/visits/${esc(id)}/photos/${esc(e.ref)}" alt="Visit photo" loading="lazy"></a><span>Visit photo</span></li>`;
+  if (e.type === "photo") {
+    const videoLabel = videoFrameLabelFromFilename(e.ref);
+    if (!existsSync(join(dir, "photos", safeName(e.ref)))) return `<li class="ev"><span>${esc(videoLabel ?? "Checked from visit photo")}</span></li>`;
+    const label = videoLabel ?? "Visit photo";
+    return `<li class="ev"><a href="/visits/${esc(id)}/photos/${esc(e.ref)}" target="_blank" rel="noopener"><img src="/visits/${esc(id)}/photos/${esc(e.ref)}" alt="${esc(label)}" loading="lazy"></a><span>${esc(label)}</span></li>`;
+  }
   if (e.type === "transcript") {
     const t = Math.floor(e.timeSeconds);
     return `<li class="ev"><span>Said at ${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}: "${esc(e.quote)}"</span></li>`;
@@ -901,14 +913,18 @@ function itemEvidenceHtml(evidenceList: Evidence[], id: string, dir: string): st
     const available = photoEv.filter((p) => p.exists);
     if (available.length === 1) {
       const p = available[0];
-      items.push(`<li class="ev"><a href="/visits/${esc(id)}/photos/${esc(p.ref)}" target="_blank" rel="noopener"><img src="/visits/${esc(id)}/photos/${esc(p.ref)}" alt="Visit photo" loading="lazy"></a></li>`);
+      const videoLabel = videoFrameLabelFromFilename(p.ref);
+      items.push(`<li class="ev"><a href="/visits/${esc(id)}/photos/${esc(p.ref)}" target="_blank" rel="noopener"><img src="/visits/${esc(id)}/photos/${esc(p.ref)}" alt="${esc(videoLabel ?? "Visit photo")}" loading="lazy"></a>${videoLabel ? `<span>${esc(videoLabel)}</span>` : ""}</li>`);
     } else if (available.length > 1) {
-      const thumbs = available.map((p) =>
-        `<a href="/visits/${esc(id)}/photos/${esc(p.ref)}" target="_blank" rel="noopener"><img src="/visits/${esc(id)}/photos/${esc(p.ref)}" alt="Visit photo" loading="lazy"></a>`
-      ).join("");
-      items.push(`<li class="ev"><div class="thumbs">${thumbs}</div></li>`);
+      const thumbs = available.map((p) => {
+        const videoLabel = videoFrameLabelFromFilename(p.ref);
+        return `<a href="/visits/${esc(id)}/photos/${esc(p.ref)}" target="_blank" rel="noopener"><img src="/visits/${esc(id)}/photos/${esc(p.ref)}" alt="${esc(videoLabel ?? "Visit photo")}" loading="lazy"></a>`;
+      }).join("");
+      const videoLabels = Array.from(new Set(available.map((p) => videoFrameLabelFromFilename(p.ref)).filter((l): l is string => Boolean(l))));
+      items.push(`<li class="ev"><div class="thumbs">${thumbs}</div>${videoLabels.length ? `<span>${esc(videoLabels.join(", "))}</span>` : ""}</li>`);
     } else {
-      items.push(`<li class="ev"><span>Checked from visit photo</span></li>`);
+      const videoLabel = photoEv.map((p) => videoFrameLabelFromFilename(p.ref)).find(Boolean);
+      items.push(`<li class="ev"><span>${esc(videoLabel ?? "Checked from visit photo")}</span></li>`);
     }
   }
 
@@ -1061,13 +1077,17 @@ function openCardHtml(
       if (photoRefs.length >= 2 && quoteEvs.length === 0 && !spokenVal) {
         photoRefs.slice(0, 3).forEach((ref, i) => {
           const valLine = photoVals[i] ? `<strong>${esc(photoVals[i])}</strong>` : "";
-          sourcePanels.push(`<div class="conflict-source"><strong>From photo ${i + 1}</strong>${valLine}<div class="thumbs"><a href="/visits/${esc(id)}/photos/${esc(ref)}" target="_blank" rel="noopener"><img src="/visits/${esc(id)}/photos/${esc(ref)}" alt="${esc(title)}" loading="lazy"></a></div></div>`);
+          const videoLabel = videoFrameLabelFromFilename(ref);
+          sourcePanels.push(`<div class="conflict-source"><strong>${esc(videoLabel ?? `From photo ${i + 1}`)}</strong>${valLine}<div class="thumbs"><a href="/visits/${esc(id)}/photos/${esc(ref)}" target="_blank" rel="noopener"><img src="/visits/${esc(id)}/photos/${esc(ref)}" alt="${esc(videoLabel ?? title)}" loading="lazy"></a></div></div>`);
         });
       } else {
+        const videoLabels = Array.from(new Set(photoRefs.slice(0, 3).map((ref) => videoFrameLabelFromFilename(ref)).filter((l): l is string => Boolean(l))));
+        const heading = videoLabels.length === 1 && photoRefs.length === 1 ? videoLabels[0] : "From the photos";
+        const extraLabels = videoLabels.length > 0 && !(videoLabels.length === 1 && photoRefs.length === 1) ? `<span class="reason">${esc(videoLabels.join(", "))}</span>` : "";
         const thumbs = photoRefs.length > 0
-          ? `<div class="thumbs">${photoRefs.slice(0, 3).map((ref) => `<a href="/visits/${esc(id)}/photos/${esc(ref)}" target="_blank" rel="noopener"><img src="/visits/${esc(id)}/photos/${esc(ref)}" alt="${esc(title)}" loading="lazy"></a>`).join("")}</div>`
+          ? `<div class="thumbs">${photoRefs.slice(0, 3).map((ref) => `<a href="/visits/${esc(id)}/photos/${esc(ref)}" target="_blank" rel="noopener"><img src="/visits/${esc(id)}/photos/${esc(ref)}" alt="${esc(videoFrameLabelFromFilename(ref) ?? title)}" loading="lazy"></a>`).join("")}</div>`
           : "";
-        sourcePanels.push(`<div class="conflict-source"><strong>From the photos</strong>${photoVal ? `<strong>${esc(photoVal)}</strong>` : ""}${thumbs}</div>`);
+        sourcePanels.push(`<div class="conflict-source"><strong>${esc(heading)}</strong>${photoVal ? `<strong>${esc(photoVal)}</strong>` : ""}${thumbs}${extraLabels}</div>`);
       }
     }
     if (quoteEvs.length > 0 || spokenVal) {

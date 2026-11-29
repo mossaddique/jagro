@@ -8,6 +8,7 @@ import { siteRoute } from "./site-route.ts";
 import { speechRoute } from "./speech-route.ts";
 import { transcribeRoute } from "./transcribe-route.ts";
 import { getUpstreamUrl, probeUpstreamHealth } from "./upstream-proxy.ts";
+import { videoIntakeRoute } from "./video-intake.ts";
 
 export interface RouteContext {
   req: IncomingMessage;
@@ -56,7 +57,7 @@ const healthRoute: RouteHandler = async (ctx) => {
 export const PUBLIC_ROUTES: RouteHandler[] = [healthRoute, siteRoute];
 
 /** Workspace routes checked after session auth and before built-in routes. */
-export const WORKSPACE_ROUTES: RouteHandler[] = [demoActionsHandler, handleResults, speechRoute, transcribeRoute, openCausesRoute];
+export const WORKSPACE_ROUTES: RouteHandler[] = [demoActionsHandler, handleResults, speechRoute, transcribeRoute, videoIntakeRoute, openCausesRoute];
 
 /** Run registered route handlers until one handles the request. */
 export async function runRoutes(handlers: RouteHandler[], ctx: RouteContext): Promise<boolean> {

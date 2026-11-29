@@ -265,3 +265,4 @@ export { gradiumStatus, beforeYouLeaveSpeech, synthesizeSpeech, findCachedSpeech
 export { transcribeAudio, type TranscribeResult, type TranscribeSegment } from "./transcribe.ts";
 export * from "./clickhouse.ts";
 export { tavilyStatus, lookupRuleSource, type TavilyStatus, type RuleSourceResult, type TavilyItem } from "./tavily.ts";
+export * from "./video.ts";
