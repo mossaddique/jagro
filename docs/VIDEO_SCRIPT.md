@@ -18,9 +18,9 @@ Visual assets referenced:
 - Browser flow on `https://jagro.vercel.app`:
   - Open `/` and click `New visit` to navigate to `/new`.
   - Attach the 3 grouped seed photos from `reonic-01` (`Gemini_Generated_Image_2ev91n2ev91n2ev9.jpeg`, `Gemini_Generated_Image_3pcwxa3pcwxa3pcw.jpeg`, `Gemini_Generated_Image_5cq8xi5cq8xi5cq8.jpeg`).
-  - Paste a short site-visit conversation about the roof, meter cabinet, and heat pump into `#transcript-text`.
+  - Click `Record` in Step 2 ("Add the conversation"), speak a short solar/meter site note, click `Stop`, wait through `Transcribing your recording` until speaker turns appear in `#transcript-text`.
   - Click `Fill checklist`, show plain-word progress (`Reading 3 photos`, `Reading the conversation`, `Checking every answer against its evidence`), and wait for navigation to `/visits/<tempId>`.
-- Voiceover: "Start a new visit and add your site photos and conversation. These are grouped test photos, not one real house. Jagro reads each photo, reads the conversation, and checks every answer against its evidence."
+- Voiceover: "Start a new visit, add your site photos, and record the conversation straight into the checklist. These are grouped test photos, not one real house. Jagro reads each photo, reads the conversation, and checks every answer against its evidence."
 
 ## Scene 2: The checklist fills itself
 
@@ -32,7 +32,7 @@ Visual assets referenced:
 ## Scene 3: Gaps and conflicts
 
 - Browser flow on `https://jagro.vercel.app/visits/reonic-01`:
-  - Switch to the `Still open` tab.
+  - Switch to the `Still open` tab showing `Can I leave?` (`Not yet. 10 things to do before you leave.` in the house group).
   - Click `Read aloud` (`#read-aloud`) and play 2.0 seconds of the actual Gradium TTS audio fetched from `/visits/reonic-01/aloud`.
   - Scroll to the `Roof pitch` conflict showing `45 degrees` from the photos side by side with `28 degrees` from the conversation. Click a choice button so the card disappears and the open count drops from `20` to `19`.
   - Scroll to `Photos of the roof surfaces` and click `Send link to homeowner` so the one-time upload link and QR code appear.
