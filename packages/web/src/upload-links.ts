@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join, basename, extname } from "node:path";
 import { getSessionSecret, verifySession, signSession, vonageSmsStatus, sendSms } from "../../providers/src/index.ts";
+import { isBrowserState } from "./browser-state.ts";
 import { PUBLIC_ROUTES, WORKSPACE_ROUTES, type RouteContext } from "./routes.ts";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { loadConfig } from "../../pipeline/src/fill.ts";
@@ -225,6 +226,11 @@ PUBLIC_ROUTES.push(async (ctx) => {
       ctx.send(ctx.res, 400, htmlPage("Invalid file", "<h1>Invalid file</h1><p>The uploaded file is not a valid image or its format doesn't match its extension.</p>"));
       return true;
     }
+
+    if (isBrowserState()) {
+      ctx.send(ctx.res, 403, htmlPage("Read-only preview", "<h1>Read-only preview</h1><p>File uploads require a writable workspace disk (enabled on the Beam deployment).</p>"));
+      return true;
+    }
     
     const dir = join(ctx.visitsDir, payload.visitId);
     mkdirSync(join(dir, "photos"), { recursive: true });
@@ -297,7 +303,9 @@ WORKSPACE_ROUTES.push(async (ctx) => {
       nonce: randomBytes(16).toString("hex"),
       exp: Date.now() + 24 * 60 * 60 * 1000
     };
-    const token = createShortUploadToken(ctx.dataDir, payload);
+    const token = isBrowserState()
+      ? signSession(payload, getSessionSecret())
+      : createShortUploadToken(ctx.dataDir, payload);
     const relLink = `/u/${token}`;
     ctx.redirect(ctx.res, `/visits/${encodeURIComponent(visitId)}/slots?upload_link=${encodeURIComponent(relLink)}`);
     return true;

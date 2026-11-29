@@ -901,3 +901,64 @@ test("hosted demo mode: interactive conflict fix with 0 model calls, Decided by 
     rmSync(visitDir, { recursive: true, force: true });
   }
 });
+
+test("healthz returns 200 ok and JAGRO_BROWSER_STATE isolates per-browser overrides without touching disk", async () => {
+  const { server, baseUrl } = await startWebServer();
+  try {
+    const healthRes = await fetch(`${baseUrl}/healthz`);
+    assert.equal(healthRes.status, 200);
+    const health = await healthRes.json() as { ok: boolean; service: string };
+    assert.equal(health.ok, true);
+    assert.equal(health.service, "jagro-web");
+
+    await withEnv(
+      {
+        JAGRO_BROWSER_STATE: "1",
+        JAGRO_HOSTED_DEMO: "1",
+        JAGRO_OFFLINE: "1",
+        JAGRO_DEMO: "",
+        VONAGE_API_KEY: "",
+        VONAGE_API_SECRET: "",
+      },
+      async () => {
+        const homeRes = await fetch(`${baseUrl}/`);
+        assert.equal(homeRes.status, 200);
+        const homeHtml = await homeRes.text();
+        assert.match(homeHtml, /e03-photos-disagree|example/);
+
+        // Browser A fixes roof_tile_type on e03-photos-disagree; sets cookie without touching disk
+        const fixRes = await fetch(`${baseUrl}/visits/e03-photos-disagree/correct`, {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: "item=roof_tile_type&kind=Radio&value=clay_pantile",
+          redirect: "manual",
+        });
+        assert.equal(fixRes.status, 303);
+        const setCookie = fixRes.headers.get("set-cookie") ?? "";
+        assert.match(setCookie, /jagro_demo_overrides=/);
+        const cookieVal = setCookie.split(";")[0];
+
+        // Browser A sees "Decided by a person"
+        const browserAHtml = await (await fetch(`${baseUrl}/visits/e03-photos-disagree`, {
+          headers: { cookie: cookieVal },
+        })).text();
+        assert.match(browserAHtml, /Decided by a person/);
+
+        // Browser B (no cookie) still sees the original conflict cleanly
+        const browserBHtml = await (await fetch(`${baseUrl}/visits/e03-photos-disagree`)).text();
+        assert.doesNotMatch(browserBHtml, /Clay pantile[\s\S]{0,200}Decided by a person/);
+
+        // Browser A Reset clears its cookie
+        const resetRes = await fetch(`${baseUrl}/visits/e03-photos-disagree/reset`, {
+          method: "POST",
+          headers: { cookie: cookieVal },
+          redirect: "manual",
+        });
+        assert.equal(resetRes.status, 303);
+        assert.match(resetRes.headers.get("set-cookie") ?? "", /Max-Age=0/);
+      },
+    );
+  } finally {
+    server.close();
+  }
+});

@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Filled } from "../../pipeline/src/types.ts";
 import { beforeYouLeaveSpeech, findCachedSpeech, gradiumStatus } from "../../providers/src/index.ts";
+import { findVisitDir } from "./browser-state.ts";
 import type { RouteContext } from "./routes.ts";
 
 /**
@@ -18,7 +19,7 @@ export async function speechRoute(ctx: RouteContext): Promise<boolean> {
   if (!ctx.isHostedDemo || enabled) return false;
 
   const id = ctx.path[1];
-  const visitDir = join(ctx.visitsDir, id);
+  const visitDir = findVisitDir(id, ctx.root, ctx.visitsDir) ?? join(ctx.visitsDir, id);
   const fPath = join(visitDir, "filled.json");
 
   let filled: Filled | null = null;

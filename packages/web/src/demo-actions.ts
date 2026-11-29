@@ -7,29 +7,40 @@ import { readTemplateMapping } from "../../pipeline/src/stages.ts";
 import type { Filled } from "../../pipeline/src/types.ts";
 import { loadVisit } from "../../pipeline/src/visit.ts";
 import { logLedgerEvent, learnMapping } from "../../pipeline/src/ledger.ts";
+import { buildBrowserStateCookie, findVisitDir, isBrowserState, readBrowserStateMap } from "./browser-state.ts";
 import type { RouteContext } from "./routes.ts";
 
 /**
- * Interactive hosted demo handlers (Track A):
+ * Interactive hosted demo handlers (Track A + browser-state mode):
  * - Conflict resolution and item correction with 0 model calls, marking status filled with "Decided by a person".
- * - 0-call Reset demo visit from filled.baseline.json.
+ * - 0-call Reset demo visit from filled.baseline.json or per-browser cookie state.
  */
 export async function demoActionsHandler(ctx: RouteContext): Promise<boolean> {
-  const { req, res, method, path, visitsDir, isDemo, isHostedDemo, readBody, redirect, send, json } = ctx;
+  const { req, res, method, path, root, visitsDir, isDemo, isHostedDemo, readBody, redirect, send, json } = ctx;
 
   if (path[0] !== "visits" || !path[1]) return false;
   const visitId = path[1];
-  const dir = join(visitsDir, visitId);
+  const dir = findVisitDir(visitId, root, visitsDir) ?? join(visitsDir, visitId);
 
-  // POST /visits/:id/reset - restores filled.json from filled.baseline.json
+  // POST /visits/:id/reset - restores filled.json from filled.baseline.json (or clears browser cookie state)
   if (method === "POST" && path.length === 3 && path[2] === "reset") {
-    if (isDemo && !isHostedDemo) {
+    if (isDemo && !isHostedDemo && !isBrowserState()) {
       const msg = "This workspace is in read-only demo mode. Changes are disabled.";
       if (req.headers.accept?.includes("application/json")) {
         json(res, 403, { error: msg });
       } else {
         send(res, 403, msg, "text/plain");
       }
+      return true;
+    }
+
+    if (isBrowserState()) {
+      const map = readBrowserStateMap(req.headers.cookie ?? "");
+      delete map[visitId];
+      send(res, 303, "", "text/plain", {
+        location: `/visits/${encodeURIComponent(visitId)}?notice=${encodeURIComponent("Visit reset to baseline.")}`,
+        "set-cookie": buildBrowserStateCookie(map),
+      });
       return true;
     }
 
@@ -98,6 +109,20 @@ export async function demoActionsHandler(ctx: RouteContext): Promise<boolean> {
     const phrase = form.get("phrase")?.trim() ?? "";
     const prevItem = previous.items[item];
     const overrides = { ...previous.overrides, [item]: value };
+
+    if (isBrowserState()) {
+      const map = readBrowserStateMap(req.headers.cookie ?? "");
+      const cur = map[visitId] ?? {};
+      map[visitId] = {
+        ...cur,
+        overrides: { ...(cur.overrides ?? {}), [item]: value },
+      };
+      send(res, 303, "", "text/plain", {
+        location: `/visits/${encodeURIComponent(visitId)}#${encodeURIComponent(item)}`,
+        "set-cookie": buildBrowserStateCookie(map),
+      });
+      return true;
+    }
 
     logLedgerEvent(
       {

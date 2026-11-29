@@ -1,5 +1,6 @@
-import { readFileSync, existsSync, readdirSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
+import { listAvailableVisitDirs } from "./browser-state.ts";
 import { type RouteContext } from "./routes.ts";
 import { getLedgerDir, loadLearnedRules, undoLearnedMapping, type FirstFillEvent } from "../../pipeline/src/ledger.ts";
 import type { Filled } from "../../pipeline/src/types.ts";
@@ -53,10 +54,10 @@ export async function openCausesRoute(ctx: RouteContext): Promise<boolean> {
       }
     }
 
-    if (causes.length === 0 && existsSync(ctx.visitsDir)) {
+    if (causes.length === 0) {
       const map = new Map<string, { label: string; open: Set<string>; total: Set<string> }>();
-      for (const vid of readdirSync(ctx.visitsDir).sort()) {
-        const fPath = join(ctx.visitsDir, vid, "filled.json");
+      for (const { id: vid, dir } of listAvailableVisitDirs(ctx.root, ctx.visitsDir)) {
+        const fPath = join(dir, "filled.json");
         if (!existsSync(fPath)) continue;
         try {
           const filled = JSON.parse(readFileSync(fPath, "utf8")) as Filled;

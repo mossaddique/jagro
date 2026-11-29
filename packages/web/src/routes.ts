@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { isBrowserState } from "./browser-state.ts";
 import { demoActionsHandler } from "./demo-actions.ts";
 import { openCausesRoute } from "./open-causes.ts";
 import { handleResults } from "./results.ts";
@@ -26,8 +27,21 @@ export interface RouteContext {
 
 export type RouteHandler = (ctx: RouteContext) => Promise<boolean> | boolean;
 
-/** Unauthenticated routes checked before session auth (for example one-time upload links). */
-export const PUBLIC_ROUTES: RouteHandler[] = [];
+const healthRoute: RouteHandler = (ctx) => {
+  if (ctx.method === "GET" && ctx.path.length === 1 && ctx.path[0] === "healthz") {
+    ctx.json(ctx.res, 200, {
+      ok: true,
+      service: "jagro-web",
+      uptime_s: Math.floor(process.uptime()),
+      browser_state: isBrowserState(),
+    });
+    return true;
+  }
+  return false;
+};
+
+/** Unauthenticated routes checked before session auth (health probe and one-time upload links). */
+export const PUBLIC_ROUTES: RouteHandler[] = [healthRoute];
 
 /** Workspace routes checked after session auth and before built-in routes. */
 export const WORKSPACE_ROUTES: RouteHandler[] = [demoActionsHandler, handleResults, speechRoute, openCausesRoute];

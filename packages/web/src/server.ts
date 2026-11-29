@@ -38,6 +38,7 @@ import {
   vonageSmsStatus,
 } from "../../providers/src/index.ts";
 import { drawnState, WORDMARK } from "./brand.ts";
+import { applyBrowserState, buildBrowserStateCookie, findVisitDir, isBrowserState, listAvailableVisitDirs, readBrowserStateMap } from "./browser-state.ts";
 import { beforeYouLeave, dashboardHtml, designHtml, summarize, type VisitRecord } from "./dashboard.ts";
 import { renderQrSvg } from "./qr.ts";
 import { PUBLIC_ROUTES, runRoutes, WORKSPACE_ROUTES, type RouteContext } from "./routes.ts";
@@ -52,7 +53,7 @@ const PORT = Number(argv[argv.indexOf("--port") + 1]) || Number(process.env.PORT
 const OFFLINE = argv.includes("--offline");
 const isOffline = () => OFFLINE || process.env.JAGRO_OFFLINE === "1";
 const isDemo = () => argv.includes("--demo") || process.env.JAGRO_DEMO === "1";
-const isHostedDemo = () => process.env.JAGRO_HOSTED_DEMO === "1";
+const isHostedDemo = () => process.env.JAGRO_HOSTED_DEMO === "1" || process.env.VERCEL === "1";
 // Local by default. Set HOST=0.0.0.0 only inside a container or behind your own access control: there is no sign-in.
 const HOST = process.env.HOST || "127.0.0.1";
 const isHosted = () => (HOST !== "127.0.0.1" && HOST !== "localhost") || process.env.JAGRO_HOSTED === "1";
@@ -108,6 +109,7 @@ async function getDemoVisits(): Promise<Map<string, DemoVisit>> {
 }
 
 function seedVisitsIfNeeded(): void {
+  if (isBrowserState()) return;
   mkdirSync(VISITS, { recursive: true });
   const seedDir = process.env.JAGRO_SEED_DIR;
   if (seedDir && existsSync(seedDir)) {
@@ -155,19 +157,21 @@ export function getAvailableChecklistTemplates(): { id: string; name: string; pa
 
 function visitDir(id: string): string | null {
   seedVisitsIfNeeded();
-  const dir = join(VISITS, slug(id));
-  if (slug(id) && existsSync(join(dir, "checklist.json"))) return dir;
+  const resolved = findVisitDir(id, ROOT, VISITS);
+  if (resolved) return resolved;
   if (isDemo() && demoCache?.has(slug(id))) return demoCache.get(slug(id))!.dir;
   return null;
 }
 
-function loadVisitFilled(id: string, dir: string): Filled | null {
+function loadVisitFilled(id: string, dir: string, req?: IncomingMessage): Filled | null {
+  let base: Filled | null = null;
   const fPath = join(dir, "filled.json");
   if (existsSync(fPath)) {
-    try { return JSON.parse(readFileSync(fPath, "utf8")) as Filled; } catch {}
+    try { base = JSON.parse(readFileSync(fPath, "utf8")) as Filled; } catch {}
+  } else if (isDemo() && demoCache?.has(id)) {
+    base = demoCache.get(id)!.filled;
   }
-  if (isDemo() && demoCache?.has(id)) return demoCache.get(id)!.filled;
-  return null;
+  return base && req ? applyBrowserState(dir, id, base, req) : base;
 }
 
 function readBody(req: IncomingMessage): Promise<Buffer> {
@@ -197,15 +201,25 @@ ${components}
 }
 
 /** Every visit in the workspace, with its result when it has one. */
-export function loadAll(): VisitRecord[] {
+export function loadAll(req?: IncomingMessage): VisitRecord[] {
+  if (isBrowserState()) {
+    return listAvailableVisitDirs(ROOT, VISITS).map(({ id, dir }) => {
+      const filled = loadVisitFilled(id, dir, req);
+      let date = filled?.date;
+      if (!date) {
+        try { date = statSync(join(dir, "checklist.json")).mtime.toISOString().slice(0, 10); } catch {}
+      }
+      return { id, filled, date: date ?? new Date().toISOString().slice(0, 10) };
+    });
+  }
   seedVisitsIfNeeded();
 
   const onDisk = readdirSync(VISITS).filter((v) => existsSync(join(VISITS, v, "checklist.json"))).sort().map((id) => {
-    const f = join(VISITS, id, "filled.json");
-    const filled = existsSync(f) ? (JSON.parse(readFileSync(f, "utf8")) as Filled) : null;
+    const dir = join(VISITS, id);
+    const filled = loadVisitFilled(id, dir, req);
     let date = filled?.date;
     if (!date) {
-      try { date = statSync(join(VISITS, id, "checklist.json")).mtime.toISOString().slice(0, 10); } catch {}
+      try { date = statSync(join(dir, "checklist.json")).mtime.toISOString().slice(0, 10); } catch {}
     }
     return { id, filled, date: date ?? new Date().toISOString().slice(0, 10) };
   });
@@ -250,8 +264,8 @@ ${error ? `<p class="notice" role="alert">${esc(error)}</p>` : ""}
   );
 }
 
-function visitsPage(notice = ""): string {
-  const all = loadAll();
+function visitsPage(notice = "", req?: IncomingMessage): string {
+  const all = loadAll(req);
   const rows = all.map((v) => {
     let state = "Not filled yet";
     if (v.filled) {
@@ -334,12 +348,12 @@ function resultsPage(): string {
 ${failuresContent}`, "/results");
 }
 
-function slotsPage(id: string, dir: string, notice = "", uploadLink = "", origin = ""): string {
+function slotsPage(id: string, dir: string, notice = "", uploadLink = "", origin = "", req?: IncomingMessage): string {
   const checklist = JSON.parse(readFileSync(join(dir, "checklist.json"), "utf8")) as Checklist;
   const folder = join(dir, "photos");
   const photos = existsSync(folder) ? readdirSync(folder).filter((f) => IMAGE.test(f)).sort() : [];
-  const filled = loadVisitFilled(id, dir);
-  const v = loadVisit(rel(dir));
+  const filled = loadVisitFilled(id, dir, req);
+  const v = loadVisit(dir);
 
   type SlotDef = { itemId: string; itemTitle: string; partId: string; partLabel: string; slotId: string; required: boolean };
   const allSlots: SlotDef[] = [];
@@ -456,8 +470,8 @@ ${unusableList}
 ${unplacedSection}`, "/visits");
 }
 
-function evidenceHtml(e: Evidence, id: string): string {
-  if (e.type === "photo" && !existsSync(join(VISITS, id, "photos", safeName(e.ref)))) return `<li class="ev"><span>Photo ${esc(e.ref)}. Read earlier, file not kept here.</span></li>`;
+function evidenceHtml(e: Evidence, id: string, dir: string): string {
+  if (e.type === "photo" && !existsSync(join(dir, "photos", safeName(e.ref)))) return `<li class="ev"><span>Photo ${esc(e.ref)}. Read earlier, file not kept here.</span></li>`;
   if (e.type === "photo") return `<li class="ev"><a href="/visits/${esc(id)}/photos/${esc(e.ref)}"><img src="/visits/${esc(id)}/photos/${esc(e.ref)}" alt="Photo ${esc(e.ref)}" loading="lazy"></a><span>Photo ${esc(e.ref)}</span></li>`;
   if (e.type === "transcript") {
     const t = Math.floor(e.timeSeconds);
@@ -466,7 +480,7 @@ function evidenceHtml(e: Evidence, id: string): string {
   return `<li class="ev"><span>${e.type === "human" ? "Decided by a person" : esc(e.ref)}</span></li>`;
 }
 
-function itemEvidenceHtml(evidenceList: Evidence[], id: string): string {
+function itemEvidenceHtml(evidenceList: Evidence[], id: string, dir: string): string {
   const seenPhotos = new Set<string>();
   const photoEv: { ref: string; exists: boolean }[] = [];
   const otherEv: Evidence[] = [];
@@ -476,7 +490,7 @@ function itemEvidenceHtml(evidenceList: Evidence[], id: string): string {
       const ref = safeName(e.ref);
       if (!seenPhotos.has(ref)) {
         seenPhotos.add(ref);
-        const exists = existsSync(join(VISITS, id, "photos", ref));
+        const exists = existsSync(join(dir, "photos", ref));
         photoEv.push({ ref: e.ref, exists });
       }
     } else {
@@ -504,7 +518,7 @@ function itemEvidenceHtml(evidenceList: Evidence[], id: string): string {
   }
 
   for (const e of otherEv) {
-    items.push(evidenceHtml(e, id));
+    items.push(evidenceHtml(e, id, dir));
   }
 
   return items.length ? `<ul>${items.join("")}</ul>` : `<span class="muted">No evidence</span>`;
@@ -520,14 +534,14 @@ function fixForm(id: string, itemId: string, item: FilledItem, source: Item | un
   return `<form class="fix" method="post" action="/visits/${esc(id)}/correct"><input type="hidden" name="item" value="${esc(itemId)}"><input type="hidden" name="kind" value="${esc(item.type)}">${control}${phraseInput}<button type="submit">Save answer</button></form>`;
 }
 
-function visitPage(id: string, dir: string, notice = ""): string {
+function visitPage(id: string, dir: string, notice = "", req?: IncomingMessage): string {
   const checklist = JSON.parse(readFileSync(join(dir, "checklist.json"), "utf8")) as Checklist;
   const source = new Map(checklist.blocks.flatMap((b) => b.segments.flatMap((s) => s.items)).map((i) => [i.id, i]));
   const folder = join(dir, "photos");
   const photos = existsSync(folder) ? readdirSync(folder).filter((f) => IMAGE.test(f)).sort() : [];
   const hasTranscript = existsSync(join(dir, "transcript.json"));
   const read = existsSync(folder) ? readdirSync(folder).filter((f) => f.endsWith(".observations.json")).length : 0;
-  const filled = loadVisitFilled(id, dir);
+  const filled = loadVisitFilled(id, dir, req);
   let result = `<p>Nothing filled yet. Add your photos and the transcript, then fill the checklist.</p>`;
   let band = "";
   let aloud = "";
@@ -543,13 +557,13 @@ function visitPage(id: string, dir: string, notice = ""): string {
       const statusBadge = isHumanDecided
         ? `<span class="state ok">Decided by a person</span>`
         : `<span class="state ${STATUS[i.status].cls}">${STATUS[i.status].word}</span>`;
-      return `<tr id="${anchor}${esc(k)}"><th scope="row">${esc(i.title)}</th><td>${value}${i.reason ? `<p class="reason">${esc(i.reason)}</p>` : ""}${fixForm(id, k, i, source.get(k))}</td><td>${statusBadge}</td><td>${itemEvidenceHtml(i.evidence, id)}</td></tr>`;
+      return `<tr id="${anchor}${esc(k)}"><th scope="row">${esc(i.title)}</th><td>${value}${i.reason ? `<p class="reason">${esc(i.reason)}</p>` : ""}${fixForm(id, k, i, source.get(k))}</td><td>${statusBadge}</td><td>${itemEvidenceHtml(i.evidence, id, dir)}</td></tr>`;
     }).join("")}</tbody></table></div>`;
     const flags = filled.flags.map((f, idx) => {
       const isSeen = Boolean(filled.seenFlags?.includes(f.rule) || filled.seenFlags?.includes(idx) || filled.seenFlags?.includes(String(idx)));
       const seenStatus = isSeen ? `<span class="state seen">Seen</span>` : `<form method="post" action="/visits/${esc(id)}/flags/seen" style="display:inline"><input type="hidden" name="rule" value="${esc(f.rule)}"><input type="hidden" name="index" value="${idx}"><button type="submit">Mark as seen</button></form>`;
       const sourceLink = f.source ? (/^https?:\/\//.test(f.source) ? `<a href="${esc(f.source)}" target="_blank" rel="noopener noreferrer">${esc(f.source)}</a>` : esc(f.source)) : "";
-      return `<li><span class="state ${f.level === "high" ? "severe" : f.level === "medium" ? "mild" : "ok"}">${f.level === "high" ? "High" : f.level === "medium" ? "Medium" : "Low"}</span><div><p>${esc(f.text)}</p>${itemEvidenceHtml(f.evidence, id)}${sourceLink ? `<p class="reason">Rule source: ${sourceLink}</p>` : ""}<div style="margin-top:var(--space-1)">${seenStatus}</div></div></li>`;
+      return `<li><span class="state ${f.level === "high" ? "severe" : f.level === "medium" ? "mild" : "ok"}">${f.level === "high" ? "High" : f.level === "medium" ? "Medium" : "Low"}</span><div><p>${esc(f.text)}</p>${itemEvidenceHtml(f.evidence, id, dir)}${sourceLink ? `<p class="reason">Rule source: ${sourceLink}</p>` : ""}<div style="margin-top:var(--space-1)">${seenStatus}</div></div></li>`;
     }).join("");
     band = beforeYouLeave(filled);
     const cachedAloud = isHostedDemo() && findCachedSpeech(beforeYouLeaveSpeech(filled), undefined, join(dir, ".cache", "gradium")) !== null;
@@ -644,10 +658,10 @@ async function syncVisitToClickHouse(id: string, dir: string, filled: Filled): P
 }
 
 /** Loads visits for the overview queue from ClickHouse when available, falling back to local files. */
-async function loadOverviewVisits(from: string, to: string): Promise<{ visits: VisitRecord[]; sourceNote: string }> {
+async function loadOverviewVisits(from: string, to: string, req?: IncomingMessage): Promise<{ visits: VisitRecord[]; sourceNote: string }> {
   let visits: VisitRecord[] | null = null;
   let fromClickHouse = false;
-  if (!isOffline() && !isDemo() && clickhouseStatus().ok) {
+  if (!isOffline() && !isDemo() && !isBrowserState() && clickhouseStatus().ok) {
     try {
       const rows = await loadVisitsFromClickHouse({
         from: from || undefined,
@@ -662,7 +676,7 @@ async function loadOverviewVisits(from: string, to: string): Promise<{ visits: V
     }
   }
   if (!visits) {
-    visits = loadAll();
+    visits = loadAll(req);
   }
   if (from || to) {
     visits = visits.filter((v) => {
@@ -791,16 +805,16 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
   if (method === "GET" && path.length === 0) {
     const from = url.searchParams.get("from") ?? "";
     const to = url.searchParams.get("to") ?? "";
-    const { visits, sourceNote } = await loadOverviewVisits(from, to);
+    const { visits, sourceNote } = await loadOverviewVisits(from, to, req);
     return send(res, 200, page("Jagro overview", dashboardHtml(summarize(visits), `${modeLine()} ${sourceNote}`, isDemo(), from, to), "/"));
   }
   if (method === "GET" && path[0] === "results" && path.length === 1) return send(res, 200, resultsPage());
   if (method === "GET" && path[0] === "design" && path.length === 1) return send(res, 200, page("Jagro design system", designHtml(readFileSync(join(ROOT, "design", "tokens.css"), "utf8")), "/design"));
   if (method === "GET" && path.join("/") === "favicon.svg") return send(res, 200, MARK_FILE, "image/svg+xml");
   if (method === "GET" && path.join("/") === "design/fonts/outfit-variable.woff2" && OUTFIT) return send(res, 200, readFileSync(join(ROOT, "design", "fonts", "outfit-variable.woff2")), "font/woff2", { "cache-control": "max-age=86400" });
-  if (method === "GET" && path[0] === "visits" && path.length === 1) return send(res, 200, visitsPage(url.searchParams.get("notice") ?? ""));
+  if (method === "GET" && path[0] === "visits" && path.length === 1) return send(res, 200, visitsPage(url.searchParams.get("notice") ?? "", req));
   if (method === "POST" && path[0] === "examples") {
-    if (isDemo()) return denyDemo(req, res);
+    if (isDemo() || isBrowserState()) return denyDemo(req, res);
     // The made-up visits from the repository, filled from their saved results. Nothing is sent anywhere.
     const sources: [string, string][] = [["example", join(ROOT, "fixtures", "visits", "v01")]];
     const evals = join(ROOT, "evals", "visits");
@@ -813,7 +827,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
     return redirect(res, "/");
   }
   if (method === "POST" && path[0] === "visits" && path.length === 1) {
-    if (isDemo()) return denyDemo(req, res);
+    if (isDemo() || isBrowserState()) return denyDemo(req, res);
     const id = slug(url.searchParams.get("name") ?? "");
     if (!id) return json(res, 400, { error: "Give the visit a name with letters or numbers." });
     if (existsSync(join(VISITS, id))) return json(res, 409, { error: `A visit named ${id} already exists. Nothing was changed.` });
@@ -840,12 +854,11 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
   const dir = visitDir(id);
   if (!dir) return send(res, 404, page("Not found", drawnState("not-found", `No visit named ${esc(id)}.`, "It may have been renamed.", `<a class="button" href="/visits">All visits</a>`, "h1")));
 
-  if (method === "GET" && path.length === 2) return send(res, 200, visitPage(id, dir, url.searchParams.get("notice") ?? ""));
-  if (method === "GET" && path.length === 3 && path[2] === "slots") return send(res, 200, slotsPage(id, dir, url.searchParams.get("notice") ?? "", url.searchParams.get("upload_link") ?? "", requestOrigin(req)));
+  if (method === "GET" && path.length === 2) return send(res, 200, visitPage(id, dir, url.searchParams.get("notice") ?? "", req));
+  if (method === "GET" && path.length === 3 && path[2] === "slots") return send(res, 200, slotsPage(id, dir, url.searchParams.get("notice") ?? "", url.searchParams.get("upload_link") ?? "", requestOrigin(req), req));
   if (method === "GET" && path[2] === "filled.json") {
-    const fPath = join(dir, "filled.json");
-    if (existsSync(fPath)) return send(res, 200, readFileSync(fPath), "application/json");
-    if (isDemo() && demoCache?.has(id)) return json(res, 200, demoCache.get(id)!.filled);
+    const filled = loadVisitFilled(id, dir, req);
+    if (filled) return json(res, 200, filled);
     return send(res, 404, "Not found", "text/plain");
   }
   if (method === "GET" && path[2] === "photos" && path[3]) {
@@ -854,7 +867,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
     return send(res, 200, readFileSync(file), TYPES[file.split(".").pop()!.toLowerCase()]);
   }
   if (method === "PUT" && path[2] === "photos" && path[3]) {
-    if (isDemo()) return denyDemo(req, res);
+    if (isDemo() || isBrowserState()) return denyDemo(req, res);
     const name = safeName(path[3]);
     if (!IMAGE.test(name)) return json(res, 400, { error: `${name} is not a photo this tool reads (jpg, png, webp, heic). Nothing was saved.` });
     mkdirSync(join(dir, "photos"), { recursive: true });
@@ -862,7 +875,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
     return json(res, 201, { saved: name });
   }
   if (method === "PUT" && path[2] === "transcript") {
-    if (isDemo()) return denyDemo(req, res);
+    if (isDemo() || isBrowserState()) return denyDemo(req, res);
     let t: { segments?: unknown };
     try { t = JSON.parse((await readBody(req)).toString("utf8")); } catch { return json(res, 400, { error: "That transcript is not valid JSON. Nothing was saved." }); }
     if (!Array.isArray(t?.segments)) return json(res, 400, { error: "That transcript has no segments list. Nothing was saved." });
@@ -873,7 +886,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
   }
 
   if (method === "POST" && path[2] === "slots" && path[3] === "move") {
-    if (isDemo()) return denyDemo(req, res);
+    if (isDemo() || isBrowserState()) return denyDemo(req, res);
     const form = new URLSearchParams((await readBody(req)).toString("utf8"));
     const photo = form.get("photo") ?? "";
     const slot = form.get("slot") ?? "";
@@ -893,10 +906,22 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
   }
 
   if (method === "POST" && path[2] === "flags" && path[3] === "seen") {
-    if (isDemo()) return denyDemo(req, res);
+    if (isDemo() && !isBrowserState()) return denyDemo(req, res);
     const form = new URLSearchParams((await readBody(req)).toString("utf8"));
     const rule = form.get("rule") ?? "";
     const index = form.get("index") ?? "";
+    if (isBrowserState()) {
+      const map = readBrowserStateMap(req.headers.cookie ?? "");
+      const cur = map[id] ?? {};
+      const seen = new Set(cur.seenFlags ?? []);
+      if (rule) seen.add(rule);
+      if (index !== "") seen.add(Number(index));
+      map[id] = { ...cur, seenFlags: Array.from(seen) };
+      return send(res, 303, "", "text/plain", {
+        location: `/visits/${id}#flags`,
+        "set-cookie": buildBrowserStateCookie(map),
+      });
+    }
     const fPath = join(dir, "filled.json");
     if (!existsSync(fPath)) return redirect(res, `/visits/${id}?notice=${encodeURIComponent("Visit is not filled yet.")}`);
     const filled = JSON.parse(readFileSync(fPath, "utf8")) as Filled;
@@ -926,7 +951,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
 
   const previous = existsSync(join(dir, "filled.json")) ? (JSON.parse(readFileSync(join(dir, "filled.json"), "utf8")) as Filled) : null;
   if (method === "POST" && path[2] === "fill") {
-    if (isDemo()) return denyDemo(req, res);
+    if (isDemo() || isBrowserState()) return denyDemo(req, res);
     let filled: Filled;
     try { filled = await runFill(dir, previous?.overrides ?? {}, false); } catch (e) { return redirect(res, `/visits/${id}?notice=${encodeURIComponent(`${(e as Error).message} Your files are saved. Nothing else changed.`)}`); }
     await syncVisitToClickHouse(id, dir, filled);
@@ -976,4 +1001,20 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   createServer((req, res) => {
     handle(req, res).catch((e) => json(res, 500, { error: `${(e as Error).message}` }));
   }).listen(PORT, HOST, () => console.log(`Jagro workspace at http://${HOST}:${PORT}. ${modeLine()}`));
+  if (process.env.JAGRO_WATCHDOG === "1") {
+    let failures = 0;
+    const probeHost = HOST === "0.0.0.0" ? "127.0.0.1" : HOST;
+    const timer = setInterval(async () => {
+      try {
+        const res = await fetch(`http://${probeHost}:${PORT}/healthz`, { signal: AbortSignal.timeout(5000) });
+        if (res.ok) { failures = 0; return; }
+      } catch {}
+      failures += 1;
+      if (failures >= 2) {
+        console.error("Watchdog health check failed twice. Exiting for container restart.");
+        process.exit(1);
+      }
+    }, 30_000);
+    timer.unref();
+  }
 }
