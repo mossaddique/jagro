@@ -1,13 +1,35 @@
+import { readFileSync } from "node:fs";
 import { type IncomingMessage, type ServerResponse } from "node:http";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-export const DEFAULT_UPSTREAM_URL = "https://70b6f30a-8b30-44c9-8eae-2f9fd750d04d-4173.app.beam.cloud";
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+
+function loadDefaultUpstreamUrl(): string {
+  try {
+    const parsed = JSON.parse(readFileSync(join(ROOT, "config", "upstream.json"), "utf8")) as { beam_upstream_url?: string };
+    return (parsed.beam_upstream_url ?? "").trim().replace(/\/+$/, "");
+  } catch {
+    return "";
+  }
+}
+
+export const DEFAULT_UPSTREAM_URL = loadDefaultUpstreamUrl();
+
+export type UpstreamProbe = {
+  ok: boolean;
+  upstreamHost: string;
+  daily_model_calls?: number;
+  daily_model_cap?: number;
+  quota_persisted?: boolean;
+};
 
 const HEALTH_TTL_MS = 5_000;
-let cachedHealth: { url: string; ok: boolean; expiresAt: number } | null = null;
+let cachedProbe: { url: string; probe: UpstreamProbe; expiresAt: number } | null = null;
 
 /** Clears cached upstream health checks (used in unit tests). */
 export function resetUpstreamHealthCache(): void {
-  cachedHealth = null;
+  cachedProbe = null;
 }
 
 /** Returns the configured Beam upstream URL when running as Vercel front proxy, else empty string. */
@@ -16,29 +38,52 @@ export function getUpstreamUrl(): string {
   return raw.trim().replace(/\/+$/, "");
 }
 
-/** Probes upstream `/healthz` with a short timeout and brief positive memoization. */
-export async function checkUpstreamHealth(upstreamUrl: string): Promise<boolean> {
+/** Probes upstream `/healthz` with a short timeout and brief positive memoization, returning quota metadata. */
+export async function probeUpstreamHealth(upstreamUrl: string): Promise<UpstreamProbe> {
+  let upstreamHost = "";
+  try {
+    upstreamHost = new URL(upstreamUrl).host;
+  } catch {}
   const now = Date.now();
-  if (cachedHealth && cachedHealth.url === upstreamUrl && cachedHealth.expiresAt > now && cachedHealth.ok) {
-    return true;
+  if (cachedProbe && cachedProbe.url === upstreamUrl && cachedProbe.expiresAt > now && cachedProbe.probe.ok) {
+    return cachedProbe.probe;
   }
   try {
     const res = await fetch(`${upstreamUrl}/healthz`, {
       method: "GET",
       signal: AbortSignal.timeout(3_000),
     });
-    const ok = res.ok;
-    cachedHealth = { url: upstreamUrl, ok, expiresAt: now + (ok ? HEALTH_TTL_MS : 0) };
-    return ok;
+    if (!res.ok) {
+      cachedProbe = null;
+      return { ok: false, upstreamHost };
+    }
+    let body: { daily_model_calls?: number; daily_model_cap?: number; quota_persisted?: boolean } = {};
+    try {
+      body = (await res.json()) as typeof body;
+    } catch {}
+    const probe: UpstreamProbe = {
+      ok: true,
+      upstreamHost,
+      daily_model_calls: body.daily_model_calls,
+      daily_model_cap: body.daily_model_cap,
+      quota_persisted: body.quota_persisted,
+    };
+    cachedProbe = { url: upstreamUrl, probe, expiresAt: now + HEALTH_TTL_MS };
+    return probe;
   } catch {
-    cachedHealth = null;
-    return false;
+    cachedProbe = null;
+    return { ok: false, upstreamHost };
   }
+}
+
+/** Convenience boolean wrapper around probeUpstreamHealth. */
+export async function checkUpstreamHealth(upstreamUrl: string): Promise<boolean> {
+  return (await probeUpstreamHealth(upstreamUrl)).ok;
 }
 
 /**
  * Forwards requests from jagro.vercel.app to the durable Beam workspace when healthy.
- * Returns false on upstream failure so the caller falls back cleanly to saved results.
+ * Returns false on upstream failure so GET routes fall back cleanly to saved results.
  */
 export async function tryProxyToUpstream(
   req: IncomingMessage,
@@ -72,18 +117,18 @@ export async function tryProxyToUpstream(
     headers["x-forwarded-host"] = req.headers.host;
   }
   headers["x-forwarded-proto"] = "https";
+  if (body && body.length === 0) {
+    body = undefined;
+    headers["content-length"] = "0";
+  }
   if (typeof req.headers.origin === "string" && req.headers.origin) {
     try {
       const parsedOrigin = new URL(req.headers.origin);
-      if (parsedOrigin.host === req.headers.host) {
-        headers.origin = new URL(upstreamUrl).origin;
-      } else {
-        headers.origin = req.headers.origin;
-      }
+      headers.origin = parsedOrigin.host === req.headers.host ? new URL(upstreamUrl).origin : req.headers.origin;
     } catch {}
   }
 
-  const timeoutMs = method === "GET" || method === "HEAD" ? 12_000 : 240_000;
+  const timeoutMs = method === "GET" || method === "HEAD" ? 12_000 : 50_000;
   let upstreamRes: Response;
   try {
     upstreamRes = await fetch(target, {
@@ -94,12 +139,18 @@ export async function tryProxyToUpstream(
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch {
-    cachedHealth = null;
+    cachedProbe = null;
+    if (method !== "GET" && method !== "HEAD") {
+      res.writeHead(502, { "content-type": "application/json" }).end(
+        JSON.stringify({ error: "Upstream workspace temporarily timed out. Please retry." }),
+      );
+      return true;
+    }
     return false;
   }
 
   if ((method === "GET" || method === "HEAD") && upstreamRes.status >= 502) {
-    cachedHealth = null;
+    cachedProbe = null;
     return false;
   }
 

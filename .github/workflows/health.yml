@@ -16,20 +16,62 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - name: Verify live endpoints from outside Mac
+      - name: Check upstream config consistency and live endpoints
         run: |
           set -euo pipefail
-          for url in \
-            "https://jagro.vercel.app/healthz" \
-            "https://jagro.vercel.app/" \
-            "https://jagro.vercel.app/visits/reonic-01" \
-            "https://jagro.vercel.app/site"; do
-            code=$(curl -sS -o /tmp/body.out -w "%{http_code}" --max-time 15 "$url")
-            echo "GET $url -> HTTP $code ($(wc -c < /tmp/body.out) bytes)"
-            test "$code" = "200"
-          done
-          curl -sS https://jagro.vercel.app/healthz | grep -q '"mode":"live"'
-          ! curl -sS https://jagro.vercel.app/ | grep -q "Models are switched off"
+          rm -rf repo && mkdir -p repo
+          git clone --depth 1 --branch "${GITHUB_REF_NAME:-main}" "https://github.com/${GITHUB_REPOSITORY}.git" repo
+          cd repo
+          node --input-type=module - <<'NODE'
+          import { readFileSync } from "node:fs";
+          import assert from "node:assert/strict";
+
+          const BASE = "https://jagro.vercel.app";
+          const upstreamCfg = JSON.parse(readFileSync("config/upstream.json", "utf8"));
+          const vercelCfg = JSON.parse(readFileSync("vercel.json", "utf8"));
+          const expectedUpstream = String(upstreamCfg.beam_upstream_url || "").trim().replace(/\/+$/, "");
+          const expectedHost = new URL(expectedUpstream).host;
+          const rewriteRule = vercelCfg.rewrites?.find((r) => r.source === "/upload-proxy/:match*");
+
+          assert.ok(rewriteRule, "vercel.json must contain /upload-proxy/:match* rewrite");
+          assert.equal(
+            rewriteRule.destination,
+            `${expectedUpstream}/:match*`,
+            `Mismatch: vercel.json (${rewriteRule.destination}) disagrees with config/upstream.json (${expectedUpstream})`,
+          );
+
+          const maxAttempts = process.env.GITHUB_EVENT_NAME === "push" ? 12 : 2;
+          let health = null;
+          for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+            const res = await fetch(`${BASE}/healthz`, { signal: AbortSignal.timeout(10_000) });
+            if (res.ok) {
+              const json = await res.json();
+              if (json.mode === "live" && json.upstream_host === expectedHost) {
+                health = json;
+                break;
+              }
+              console.log(`Attempt ${attempt}/${maxAttempts}: mode=${json.mode}, upstream_host=${json.upstream_host}, expected=${expectedHost}`);
+            } else {
+              console.log(`Attempt ${attempt}/${maxAttempts}: HTTP ${res.status}`);
+            }
+            if (attempt < maxAttempts) await new Promise((r) => setTimeout(r, 8_000));
+          }
+
+          assert.ok(health, `Live upstream mismatch: expected mode=live and upstream_host=${expectedHost}`);
+          assert.equal(health.daily_model_cap, 300, `expected daily_model_cap=300, got ${health.daily_model_cap}`);
+          assert.equal(health.quota_persisted, true, "expected quota_persisted=true");
+          console.log(`HEALTH=${JSON.stringify(health)}`);
+
+          for (const path of ["/healthz", "/", "/visits/reonic-01", "/site"]) {
+            const res = await fetch(`${BASE}${path}`, { signal: AbortSignal.timeout(15_000) });
+            const body = await res.text();
+            console.log(`GET ${BASE}${path} -> HTTP ${res.status} (${Buffer.byteLength(body)} bytes)`);
+            assert.equal(res.status, 200, `GET ${path} returned HTTP ${res.status}`);
+            if (path === "/" || path === "/visits/reonic-01") {
+              assert.equal(body.includes("Models are switched off"), false, `Unexpected notice on ${path}`);
+            }
+          }
+          NODE
 
       - name: Run live 3-photo visit end-to-end from outside Mac
         if: github.event_name == 'workflow_dispatch' && inputs.prove_live_visit
@@ -40,6 +82,10 @@ jobs:
 
           const BASE = "https://jagro.vercel.app";
           const visitId = `live-proof-${process.env.GITHUB_RUN_ID}-${process.env.GITHUB_RUN_ATTEMPT}`;
+
+          const beforeHealth = await (await fetch(`${BASE}/healthz`)).json();
+          assert.equal(beforeHealth.mode, "live", `expected live mode, got ${beforeHealth.mode}`);
+          console.log(`QUOTA_BEFORE=${beforeHealth.daily_model_calls}/${beforeHealth.daily_model_cap}`);
 
           const reonicHtml = await (await fetch(`${BASE}/visits/reonic-01`)).text();
           const photoUrls = [...new Set([...reonicHtml.matchAll(/\/visits\/reonic-01\/photos\/[^"']+/g)].map((m) => m[0]))].slice(0, 3);
@@ -84,10 +130,29 @@ jobs:
           });
           assert.equal(fillRes.status, 303, `fill status ${fillRes.status}`);
 
-          const filled = await (await fetch(`${BASE}/visits/${visitId}/filled.json`)).json();
+          let filled = null;
+          for (let i = 0; i < 40; i += 1) {
+            const poll = await fetch(`${BASE}/visits/${visitId}/filled.json`);
+            if (poll.status === 200) {
+              filled = await poll.json();
+              break;
+            }
+            assert.equal(poll.status, 202, `unexpected filled.json status ${poll.status}`);
+            await new Promise((r) => setTimeout(r, 3_000));
+          }
+          assert.ok(filled, "Timed out waiting for background fill to finish");
+
           const html = await (await fetch(`${BASE}/visits/${visitId}`)).text();
           assert.equal(html.includes("Models are switched off"), false);
           assert.ok(filled.usage.model_calls >= 5, `expected live model calls >= 5, got ${filled.usage.model_calls}`);
+
+          const afterHealth = await (await fetch(`${BASE}/healthz`)).json();
+          console.log(`QUOTA_AFTER=${afterHealth.daily_model_calls}/${afterHealth.daily_model_cap}`);
+          assert.equal(afterHealth.quota_persisted, true);
+          assert.ok(
+            afterHealth.daily_model_calls >= beforeHealth.daily_model_calls + filled.usage.model_calls,
+            `expected persisted quota to increase by >= ${filled.usage.model_calls}, before=${beforeHealth.daily_model_calls} after=${afterHealth.daily_model_calls}`,
+          );
 
           const answers = filled.order.map((k) => filled.items[k]).filter((i) => i.type !== "Signature");
           const count = (s) => answers.filter((i) => i.status === s).length;

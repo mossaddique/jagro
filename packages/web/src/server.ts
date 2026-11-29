@@ -52,6 +52,8 @@ const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
 const MAX_UPLOAD = 12 * 1024 * 1024;
 const MAX_HARD_ABORT = 32 * 1024 * 1024;
 const MAX_PHOTOS_PER_VISIT = 15;
+const activeFills = new Map<string, Promise<void>>();
+const lastFillNotice = new Map<string, string>();
 const argv = process.argv.slice(2);
 const PORT = Number(argv[argv.indexOf("--port") + 1]) || Number(process.env.PORT) || 4173;
 const OFFLINE = argv.includes("--offline");
@@ -562,6 +564,14 @@ function fixForm(id: string, itemId: string, item: FilledItem, source: Item | un
 }
 
 function visitPage(id: string, dir: string, notice = "", req?: IncomingMessage): string {
+  if (!notice && lastFillNotice.has(id)) {
+    notice = lastFillNotice.get(id)!;
+    lastFillNotice.delete(id);
+  }
+  const isFilling = activeFills.has(id);
+  if (isFilling && !notice) {
+    notice = "Filling checklist from your photos and transcript. This page updates automatically in a few seconds.";
+  }
   const checklist = JSON.parse(readFileSync(join(dir, "checklist.json"), "utf8")) as Checklist;
   const source = new Map(checklist.blocks.flatMap((b) => b.segments.flatMap((s) => s.items)).map((i) => [i.id, i]));
   const folder = join(dir, "photos");
@@ -622,7 +632,7 @@ ${resetBtn}</div>
 <div class="thumbs">${photos.map((f) => `<a href="/visits/${esc(id)}/photos/${esc(f)}"><img src="/visits/${esc(id)}/photos/${esc(f)}" alt="Photo ${esc(f)}" loading="lazy"></a>`).join("")}</div></div>
 ${result}
 <script>
-const say = (t) => (document.getElementById("msg").textContent = t);
+const say = (t) => (document.getElementById("msg").textContent = t);${activeFills.has(id) ? '\nsetTimeout(() => location.reload(), 3000);' : ''}
 async function send(input, url) {
   if (input.id === "photos" && input.files.length > 15) { say("A visit can hold at most 15 photos. Nothing was saved."); return; }
   for (const file of input.files) {
@@ -676,6 +686,8 @@ async function runFill(dir: string, overrides: Record<string, unknown>, offline:
   return filled;
 }
 
+let clickhouseEnsured = false;
+
 /** Saves a filled visit to ClickHouse when enabled, logging failures without breaking the fill. */
 async function syncVisitToClickHouse(id: string, dir: string, filled: Filled): Promise<void> {
   if (isOffline() || isDemo() || !clickhouseStatus().ok) return;
@@ -684,7 +696,10 @@ async function syncVisitToClickHouse(id: string, dir: string, filled: Filled): P
     if (!visitDate) {
       try { visitDate = statSync(join(dir, "checklist.json")).mtime.toISOString().slice(0, 10); } catch {}
     }
-    await ensureClickHouseTables();
+    if (!clickhouseEnsured || process.env.NODE_TEST_CONTEXT) {
+      await ensureClickHouseTables();
+      clickhouseEnsured = true;
+    }
     await saveVisitToClickHouse(id, visitDate ?? new Date().toISOString().slice(0, 10), filled);
   } catch (err) {
     console.error(`ClickHouse save warning for ${id}: ${(err as Error).message}`);
@@ -909,6 +924,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
   if (method === "GET" && path[2] === "filled.json") {
     const filled = loadVisitFilled(id, dir, req);
     if (filled) return json(res, 200, filled);
+    if (activeFills.has(id)) return json(res, 202, { status: "filling" });
     return send(res, 404, "Not found", "text/plain");
   }
   if (method === "GET" && path[2] === "photos" && path[3]) {
@@ -1021,9 +1037,38 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
   const previous = existsSync(join(dir, "filled.json")) ? (JSON.parse(readFileSync(join(dir, "filled.json"), "utf8")) as Filled) : null;
   if (method === "POST" && path[2] === "fill") {
     if (isDemo() || isBrowserState()) return denyDemo(req, res);
-    let filled: Filled;
-    try { filled = await runFill(dir, previous?.overrides ?? {}, false); } catch (e) { return redirect(res, `/visits/${id}?notice=${encodeURIComponent(`${(e as Error).message} Your files are saved. Nothing else changed.`)}`); }
-    await syncVisitToClickHouse(id, dir, filled);
+    let job = activeFills.get(id);
+    if (!job) {
+      lastFillNotice.delete(id);
+      job = (async () => {
+        try {
+          const filled = await runFill(dir, previous?.overrides ?? {}, false);
+          await syncVisitToClickHouse(id, dir, filled);
+        } catch (e) {
+          lastFillNotice.set(id, `${(e as Error).message} Your files are saved. Nothing else changed.`);
+        } finally {
+          activeFills.delete(id);
+        }
+      })();
+      activeFills.set(id, job);
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const finished = await Promise.race([
+      job.then(() => true),
+      new Promise<boolean>((resolve) => {
+        timer = setTimeout(() => resolve(false), 15_000);
+        timer.unref?.();
+      }),
+    ]);
+    if (timer) clearTimeout(timer);
+    if (!finished) {
+      return redirect(res, `/visits/${id}?filling=1`);
+    }
+    const errNotice = lastFillNotice.get(id);
+    if (errNotice) {
+      lastFillNotice.delete(id);
+      return redirect(res, `/visits/${id}?notice=${encodeURIComponent(errNotice)}`);
+    }
     return redirect(res, `/visits/${id}`);
   }
   if (method === "POST" && path[2] === "correct") {

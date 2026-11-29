@@ -1,11 +1,12 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { getQuotaStatus } from "../../providers/src/index.ts";
 import { isBrowserState } from "./browser-state.ts";
 import { demoActionsHandler } from "./demo-actions.ts";
 import { openCausesRoute } from "./open-causes.ts";
 import { handleResults } from "./results.ts";
 import { siteRoute } from "./site-route.ts";
 import { speechRoute } from "./speech-route.ts";
-import { checkUpstreamHealth, getUpstreamUrl } from "./upstream-proxy.ts";
+import { getUpstreamUrl, probeUpstreamHealth } from "./upstream-proxy.ts";
 
 export interface RouteContext {
   req: IncomingMessage;
@@ -32,12 +33,17 @@ export type RouteHandler = (ctx: RouteContext) => Promise<boolean> | boolean;
 const healthRoute: RouteHandler = async (ctx) => {
   if (ctx.method === "GET" && ctx.path.length === 1 && ctx.path[0] === "healthz") {
     const upstream = getUpstreamUrl();
-    const healthy = upstream ? await checkUpstreamHealth(upstream) : false;
+    const localQuota = getQuotaStatus();
+    const probe = upstream ? await probeUpstreamHealth(upstream) : null;
     ctx.json(ctx.res, 200, {
       ok: true,
       service: "jagro-web",
       uptime_s: Math.floor(process.uptime()),
-      mode: upstream ? (healthy ? "live" : "fallback") : isBrowserState() ? "fallback" : "live",
+      mode: upstream ? (probe?.ok ? "live" : "fallback") : isBrowserState() ? "fallback" : "live",
+      ...(probe ? { upstream_host: probe.upstreamHost } : {}),
+      daily_model_calls: probe?.ok && typeof probe.daily_model_calls === "number" ? probe.daily_model_calls : localQuota.daily_model_calls,
+      daily_model_cap: probe?.ok && typeof probe.daily_model_cap === "number" ? probe.daily_model_cap : localQuota.daily_model_cap,
+      quota_persisted: probe?.ok && typeof probe.quota_persisted === "boolean" ? probe.quota_persisted : localQuota.quota_persisted,
       browser_state: isBrowserState(),
     });
     return true;

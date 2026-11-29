@@ -80,6 +80,15 @@ export function recordCompletedModelCall(): void {
   } catch {}
 }
 
+/** Returns persisted daily quota stats for health and telemetry endpoints. */
+export function getQuotaStatus(): { daily_model_calls: number; daily_model_cap: number; quota_persisted: boolean } {
+  return {
+    daily_model_calls: getDailyModelCalls(),
+    daily_model_cap: config().limits.max_model_calls_per_day,
+    quota_persisted: existsSync(quotaFilePath()) || shouldPersistQuota(),
+  };
+}
+
 /** Call counts for this process. Every command prints them. */
 export function getUsage(): Usage {
   return { ...usage };
@@ -161,9 +170,20 @@ async function post(stage: Stage, ep: { baseUrl: string; key: string }, body: st
     const release = reserveModelCall();
     let res: Response;
     try {
-      res = await fetch(`${ep.baseUrl}/chat/completions`, { method: "POST", headers: { "content-type": "application/json", ...(ep.key ? { authorization: `Bearer ${ep.key}` } : {}) }, body });
-    } catch {
+      res = await fetch(`${ep.baseUrl}/chat/completions`, {
+        method: "POST",
+        headers: { "content-type": "application/json", ...(ep.key ? { authorization: `Bearer ${ep.key}` } : {}) },
+        body,
+        signal: AbortSignal.timeout(45_000),
+      });
+    } catch (err) {
       release();
+      const name = (err as Error).name;
+      if (name === "TimeoutError" || name === "AbortError") {
+        lastError = `The model service timed out during the ${stage} stage.`;
+        await new Promise((r) => setTimeout(r, 400 * 2 ** attempt));
+        continue;
+      }
       throw new Error(`The model service at ${ep.baseUrl} could not be reached for the ${stage} stage. Check the connection, or that the local server is running.`);
     }
     release();

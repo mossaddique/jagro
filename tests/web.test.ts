@@ -13,7 +13,7 @@ import { beforeYouLeaveSpeech } from "../packages/providers/src/gradium.ts";
 import { resetUsage } from "../packages/providers/src/index.ts";
 import { beforeYouLeave, itemSeriousnessRank, summarize, type VisitRecord } from "../packages/web/src/dashboard.ts";
 import { handle } from "../packages/web/src/server.ts";
-import { resetUpstreamHealthCache } from "../packages/web/src/upstream-proxy.ts";
+import { DEFAULT_UPSTREAM_URL, resetUpstreamHealthCache } from "../packages/web/src/upstream-proxy.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 
@@ -1148,4 +1148,15 @@ test("photo upload limits (15 photos, 10 MB) and persistent 300/day quota cap ar
     rmSync(visitDir, { recursive: true, force: true });
     rmSync(quotaDir, { recursive: true, force: true });
   }
+});
+
+test("config/upstream.json, vercel.json, and upstream-proxy agree on one Beam upstream URL", () => {
+  const upstreamCfg = JSON.parse(readFileSync(join(ROOT, "config", "upstream.json"), "utf8")) as { beam_upstream_url: string };
+  const vercelCfg = JSON.parse(readFileSync(join(ROOT, "vercel.json"), "utf8")) as {
+    rewrites?: { source: string; destination: string }[];
+  };
+  const rule = vercelCfg.rewrites?.find((r) => r.source === "/upload-proxy/:match*");
+  assert.ok(rule, "vercel.json must define /upload-proxy/:match* rewrite");
+  assert.equal(rule.destination, `${upstreamCfg.beam_upstream_url}/:match*`);
+  assert.equal(DEFAULT_UPSTREAM_URL, upstreamCfg.beam_upstream_url);
 });
