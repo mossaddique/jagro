@@ -77,7 +77,7 @@ Evaluation numbers are reported across three distinct cohorts. We never combine 
 - Grounding verification: 0 items filled without verifiable evidence.
 - Model call efficiency: 49 live Gemini calls recorded (23 initial plus 26 resumed); re-running from disk cache costs 0 model calls.
 
-### Cohort C: `reonic-01` 62-item Reonic checklist test bundle
+### Cohort C: `reonic-01` 62-item Reonic checklist (55 answers plus 7 signatures)
 
 - Evaluates comprehensive real-world installer checklist coverage from paired Reonic materials.
 - 29 items filled with verifiable evidence.

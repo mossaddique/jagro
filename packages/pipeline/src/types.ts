@@ -67,6 +67,8 @@ export type FilledItem = {
   confidence?: number;
   reason?: string;
   mapping?: string;
+  block?: string;
+  segment?: string;
 };
 
 export type Flag = { level: "high" | "medium" | "low"; topic: string; text: string; evidence: Evidence[]; rule: string; source?: string };

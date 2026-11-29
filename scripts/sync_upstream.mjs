@@ -34,6 +34,12 @@ const vercelConfig = {
   ],
   headers: [
     {
+      source: "/",
+      headers: [
+        { key: "cache-control", value: "no-store, no-cache, must-revalidate" },
+      ],
+    },
+    {
       source: "/upload-proxy/:match*",
       headers: [{ key: "x-vercel-enable-rewrite-caching", value: "0" }],
     },

@@ -20,7 +20,10 @@ export function isVisible(action: ConditionalAction | undefined, partFilled: (it
  * the part ids it considers filled, so later conditions can depend on earlier answers.
  * Hidden and display-only items are skipped; the parts of a hidden item count as not filled.
  */
-export function walk(checklist: Checklist, answer: (item: Item, path: string) => string[]): void {
+export function walk(
+  checklist: Checklist,
+  answer: (item: Item, path: string, blockName: string, segmentName: string) => string[],
+): void {
   const filled = new Map<string, Set<string>>();
   const partFilled = (itemId: string, partId: string) => filled.get(itemId)?.has(partId) ?? false;
   for (const block of checklist.blocks ?? []) {
@@ -30,7 +33,7 @@ export function walk(checklist: Checklist, answer: (item: Item, path: string) =>
       for (const item of segment.items ?? []) {
         if (!FILLABLE.has(item.type)) continue;
         if (!isVisible(item.conditionalAction, partFilled)) continue;
-        filled.set(item.id, new Set(answer(item, `${block.name} / ${segment.name}`)));
+        filled.set(item.id, new Set(answer(item, `${block.name} / ${segment.name}`, block.name, segment.name)));
       }
     }
   }

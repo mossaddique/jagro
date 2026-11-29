@@ -58,9 +58,9 @@ Visual assets referenced:
 ### Screen: Evaluation breakdown across cohorts (01:25 to 01:38)
 - Video: Navigate to `/results`. Display the evaluation report broken down strictly by cohort.
 - Cohort card 1: 6 offline code-stage visits: 40 of 40 items correct with 0 model calls.
-- Cohort card 2: 12 live Gemini visits: 57 of 57 values match after e15 answer-key fix; 55 of 57 statuses match, with e13 and e16 declined to fill by design. 4 of 4 planted conflicts found. 25 of 25 flags raised. 0 items filled without evidence.
-- Cohort card 3: reonic-01 62-item Reonic checklist test bundle: 29 filled, 20 open, 6 needs a person, 4 flags.
-- Voiceover: "We evaluate Jagro across three strict cohorts rather than a blended ratio. On 12 live Gemini visits, 57 of 57 values match expectations, and 55 of 57 statuses match, with two items kept as needs a person because the speaker hedged. On the 62-item Reonic checklist, 29 items fill with verified evidence, 20 remain open for on-site checks, and 4 safety flags fire."
+- Cohort card 2: 12 live Gemini visits: 57 of 57 values match (after correcting the e15 answer key); 55 of 57 statuses match, with e13 and e16 declined to fill by design. 4 of 4 planted conflicts found. 25 of 25 flags raised. 0 items filled without evidence.
+- Cohort card 3: reonic-01 62-item Reonic checklist (55 answers plus 7 signatures): 29 filled, 20 open, 6 needs a person, 4 flags.
+- Voiceover: "We evaluate Jagro across three strict cohorts rather than a blended ratio. On 12 live Gemini visits, 57 of 57 values match expectations, and 55 of 57 statuses match, with two items kept as needs a person because the speaker hedged. On the 62-item Reonic checklist (55 answers plus 7 signatures), 29 items fill with verified evidence, 20 remain open for on-site checks, and 4 safety flags fire."
 
 ### Screen: Documented weaknesses kept visible (01:38 to 01:45)
 - Video: Scroll to the documented gaps section:

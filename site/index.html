@@ -73,7 +73,7 @@
 <h1>Don't leave anything open.</h1>
 <p class="lede">Jagro fills your site visit checklist from photos and customer consultations, shows verifiable evidence beside every answer, and tells you what is still open before you drive away.</p>
 <div class="hero-actions">
-<a class="button primary" href="https://jagro.vercel.app">Open live workspace</a>
+<a class="button primary" href="https://jagro.vercel.app/">Open live workspace</a>
 <a class="button" href="https://github.com/mossaddique/jagro">View source on GitHub</a>
 </div>
 </div>
@@ -227,17 +227,18 @@
 <div class="card">
 <span class="tag">Cohort B: Live Gemini</span>
 <h3>12 multi-photo visits</h3>
-<p><strong>57 of 57</strong> values correct (100% after e15 answer-key fix).</p>
+<p><strong>57 of 57</strong> values correct (100%).<sup><a href="#fn-e15" id="ref-e15">1</a></sup></p>
 <p><strong>55 of 57</strong> statuses match expected. 2 items declined to fill by design (hedged speaker and unconfirmed primary residence kept as needs human).</p>
 <p>4 of 4 planted conflicts found. 25 of 25 risk flags raised. 0 items filled without evidence.</p>
 </div>
 <div class="card">
 <span class="tag">Cohort C: Real checklist</span>
 <h3>reonic-01 test bundle</h3>
-<p><strong>29</strong> filled, <strong>20</strong> open, <strong>6</strong> needs a person, <strong>4</strong> flags across the 62-item Reonic checklist.</p>
+<p><strong>29</strong> filled, <strong>20</strong> open, <strong>6</strong> needs a person, and <strong>4</strong> flags across the 62-item Reonic checklist (55 answers plus 7 signatures).</p>
 <p>Documented gaps: meter cabinet number missing despite extracted meters, hot water note routed to another field, solar thermal negative not inferred from silence.</p>
 </div>
 </div>
+<p id="fn-e15" class="muted" style="font-size:var(--size-small)"><sup>1</sup> One test answer key (<code>e15</code>) was corrected during evaluation because its paired transcript requested both PV and a heat pump (recorded in <code>evals/report.json</code>).</p>
 
 <figure class="screen-figure">
 <img src="screens/results-1280.png" alt="Evaluation results dashboard showing test runs and failure logs" loading="lazy">
@@ -313,7 +314,7 @@
 <dd>No. Jagro highlights discrepancies and regulatory safety risks based on standard trade guidelines. A qualified professional always makes the final technical decision.</dd>
 </dl>
 <div class="hero-actions" style="margin-top:var(--space-4)">
-<a class="button primary" href="https://jagro.vercel.app">Open live workspace</a>
+<a class="button primary" href="https://jagro.vercel.app/">Open live workspace</a>
 <a class="button" href="https://github.com/mossaddique/jagro">Get the code on GitHub</a>
 </div>
 </section>

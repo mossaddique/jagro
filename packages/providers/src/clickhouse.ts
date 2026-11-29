@@ -300,3 +300,12 @@ export async function loadOpenCausesFromClickHouse(): Promise<{ itemId: string; 
     return { itemId: row.item_id, label: row.label, openCount: Number(row.openCount), totalCount: Number(row.totalCount) };
   });
 }
+
+/** Deletes a visit and its item events from ClickHouse synchronously. */
+export async function deleteVisitFromClickHouse(id: string): Promise<void> {
+  const status = clickhouseStatus();
+  if (!status.ok) return;
+  const safeId = escapeSql(id);
+  await execClickHouse(`ALTER TABLE jagro_visits DELETE WHERE visit_id = '${safeId}' SETTINGS mutations_sync = 1`);
+  await execClickHouse(`ALTER TABLE jagro_item_events DELETE WHERE visit_id = '${safeId}' SETTINGS mutations_sync = 1`);
+}

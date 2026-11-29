@@ -23,6 +23,7 @@ import {
   beforeYouLeaveSpeech,
   checkVerify,
   clickhouseStatus,
+  deleteVisitFromClickHouse,
   endpointFor,
   ensureClickHouseTables,
   findCachedSpeech,
@@ -39,7 +40,7 @@ import {
 } from "../../providers/src/index.ts";
 import { drawnState, WORDMARK } from "./brand.ts";
 import { applyBrowserState, buildBrowserStateCookie, findVisitDir, isBrowserState, listAvailableVisitDirs, readBrowserStateMap, resolveBaseFilled } from "./browser-state.ts";
-import { beforeYouLeave, dashboardHtml, designHtml, summarize, type VisitRecord } from "./dashboard.ts";
+import { beforeYouLeave, dashboardHtml, designHtml, displayItemTitle, isOpen, summarize, type VisitRecord } from "./dashboard.ts";
 import { renderQrSvg } from "./qr.ts";
 import { PUBLIC_ROUTES, runRoutes, WORKSPACE_ROUTES, type RouteContext } from "./routes.ts";
 import { getUpstreamUrl, tryProxyToUpstream } from "./upstream-proxy.ts";
@@ -115,6 +116,10 @@ async function getDemoVisits(): Promise<Map<string, DemoVisit>> {
   return cache;
 }
 
+function isInternalEphemeralVisit(id: string): boolean {
+  return !process.env.NODE_TEST_CONTEXT && /^(?:live-proof-|test-(?:gradium|limits|demo|ch)-)/.test(id);
+}
+
 function seedVisitsIfNeeded(): void {
   if (isBrowserState()) return;
   mkdirSync(VISITS, { recursive: true });
@@ -127,6 +132,24 @@ function seedVisitsIfNeeded(): void {
         if (statSync(srcSub).isDirectory() && existsSync(join(srcSub, "checklist.json"))) {
           if (!existsSync(dstSub)) {
             cpSync(srcSub, dstSub, { recursive: true });
+          } else {
+            // Keep seeded template and baseline synchronized across upgrades when untouched by user edits.
+            cpSync(join(srcSub, "checklist.json"), join(dstSub, "checklist.json"));
+            if (existsSync(join(srcSub, "filled.baseline.json"))) {
+              cpSync(join(srcSub, "filled.baseline.json"), join(dstSub, "filled.baseline.json"));
+            }
+            const srcFilled = join(srcSub, "filled.json");
+            const dstFilled = join(dstSub, "filled.json");
+            if (existsSync(srcFilled)) {
+              let hasOverrides = false;
+              if (existsSync(dstFilled)) {
+                try {
+                  const cur = JSON.parse(readFileSync(dstFilled, "utf8")) as Filled;
+                  hasOverrides = Object.keys(cur.overrides ?? {}).length > 0;
+                } catch {}
+              }
+              if (!hasOverrides) cpSync(srcFilled, dstFilled);
+            }
           }
           // Ensure filled.baseline.json exists alongside filled.json
           const filledFile = join(dstSub, "filled.json");
@@ -243,7 +266,7 @@ export function loadAll(req?: IncomingMessage): VisitRecord[] {
   }
   seedVisitsIfNeeded();
 
-  const onDisk = readdirSync(VISITS).filter((v) => existsSync(join(VISITS, v, "checklist.json"))).sort().map((id) => {
+  const onDisk = readdirSync(VISITS).filter((v) => !isInternalEphemeralVisit(v) && existsSync(join(VISITS, v, "checklist.json"))).sort().map((id) => {
     const dir = join(VISITS, id);
     const filled = loadVisitFilled(id, dir, req);
     let date = filled?.date;
@@ -299,8 +322,9 @@ function visitsPage(notice = "", req?: IncomingMessage): string {
     if (v.filled) {
       const answers = Object.values(v.filled.items).filter((i) => i.type !== "Signature");
       const sigs = Object.values(v.filled.items).length - answers.length;
-      const open = answers.filter((i) => i.status !== "filled").length;
-      state = `${answers.length - open} filled, ${open} open${sigs ? `, ${sigs} ${sigs === 1 ? "signature" : "signatures"}` : ""}, ${v.filled.flags.length} flags`;
+      const filledCount = answers.filter((i) => i.status === "filled").length;
+      const open = answers.filter(isOpen).length;
+      state = `${filledCount} filled, ${open} open${sigs ? `, ${sigs} ${sigs === 1 ? "signature" : "signatures"}` : ""}, ${v.filled.flags.length} flags`;
     }
     return `<tr><th scope="row"><a href="/visits/${esc(v.id)}">${esc(v.id)}</a></th><td>${esc(state)}</td></tr>`;
   }).join("");
@@ -583,10 +607,22 @@ function visitPage(id: string, dir: string, notice = "", req?: IncomingMessage):
   let band = "";
   let aloud = "";
   if (filled) {
+    // Backfill block/segment location metadata for legacy saved results so repeated item titles show their section.
+    for (const block of checklist.blocks ?? []) {
+      for (const seg of block.segments ?? []) {
+        for (const item of seg.items ?? []) {
+          const entry = filled.items[item.id];
+          if (entry) {
+            if (!entry.block) entry.block = block.name;
+            if (!entry.segment) entry.segment = seg.name;
+          }
+        }
+      }
+    }
     const all = filled.order.map((k) => [k, filled.items[k]] as const);
     const answers = all.filter(([, i]) => i.type !== "Signature");
     const sigs = all.length - answers.length;
-    const open = answers.filter(([, i]) => i.status !== "filled");
+    const open = answers.filter(([, i]) => isOpen(i));
     const count = (s: string) => answers.filter(([, i]) => i.status === s).length;
     const table = (rows: typeof all, anchor: string) => `<div class="scroll"><table><thead><tr><th scope="col">Item</th><th scope="col">Answer</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>${rows.map(([k, i]) => {
       const value = i.value === null || (Array.isArray(i.value) && !i.value.length) ? `<span class="muted">No answer</span>` : esc(Array.isArray(i.value) ? i.value.join(", ") : i.value);
@@ -594,7 +630,7 @@ function visitPage(id: string, dir: string, notice = "", req?: IncomingMessage):
       const statusBadge = isHumanDecided
         ? `<span class="state ok">Decided by a person</span>`
         : `<span class="state ${STATUS[i.status].cls}">${STATUS[i.status].word}</span>`;
-      return `<tr id="${anchor}${esc(k)}"><th scope="row">${esc(i.title)}</th><td>${value}${i.reason ? `<p class="reason">${esc(i.reason)}</p>` : ""}${fixForm(id, k, i, source.get(k))}</td><td>${statusBadge}</td><td>${itemEvidenceHtml(i.evidence, id, dir)}</td></tr>`;
+      return `<tr id="${anchor}${esc(k)}"><th scope="row">${esc(displayItemTitle(k, filled))}</th><td>${value}${i.reason ? `<p class="reason">${esc(i.reason)}</p>` : ""}${fixForm(id, k, i, source.get(k))}</td><td>${statusBadge}</td><td>${itemEvidenceHtml(i.evidence, id, dir)}</td></tr>`;
     }).join("")}</tbody></table></div>`;
     const flags = filled.flags.map((f, idx) => {
       const isSeen = Boolean(filled.seenFlags?.includes(f.rule) || filled.seenFlags?.includes(idx) || filled.seenFlags?.includes(String(idx)));
@@ -691,6 +727,7 @@ let clickhouseEnsured = false;
 /** Saves a filled visit to ClickHouse when enabled, logging failures without breaking the fill. */
 async function syncVisitToClickHouse(id: string, dir: string, filled: Filled): Promise<void> {
   if (isOffline() || isDemo() || !clickhouseStatus().ok) return;
+  if (process.env.NODE_TEST_CONTEXT && !/(127\.0\.0\.1|localhost)/.test(process.env.CLICKHOUSE_URL || "")) return;
   try {
     let visitDate = filled.date;
     if (!visitDate) {
@@ -732,6 +769,7 @@ async function loadOverviewVisits(from: string, to: string, req?: IncomingMessag
       if (!seenIds.has(localVisit.id)) visits.push(localVisit);
     }
   }
+  visits = visits.filter((v) => !isInternalEphemeralVisit(v.id));
   if (from || to) {
     visits = visits.filter((v) => {
       const d = v.filled?.date ?? v.date ?? new Date().toISOString().slice(0, 10);
@@ -745,7 +783,13 @@ async function loadOverviewVisits(from: string, to: string, req?: IncomingMessag
 }
 
 function send(res: ServerResponse, status: number, body: string | Buffer, type = "text/html; charset=utf-8", extra: Record<string, string> = {}): void {
-  res.writeHead(status, { "content-type": type, "x-content-type-options": "nosniff", "content-security-policy": "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self'; media-src 'self' blob:", ...extra }).end(body);
+  res.writeHead(status, {
+    "content-type": type,
+    "cache-control": "no-store, no-cache, must-revalidate",
+    "x-content-type-options": "nosniff",
+    "content-security-policy": "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self'; media-src 'self' blob:",
+    ...extra,
+  }).end(body);
 }
 const json = (res: ServerResponse, status: number, data: unknown) => send(res, status, JSON.stringify(data), "application/json");
 const redirect = (res: ServerResponse, to: string) => send(res, 303, "", "text/plain", { location: to });
@@ -919,6 +963,13 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
   const dir = visitDir(id);
   if (!dir) return send(res, 404, page("Not found", drawnState("not-found", `No visit named ${esc(id)}.`, "It may have been renamed.", `<a class="button" href="/visits">All visits</a>`, "h1")));
 
+  if (method === "DELETE" && path.length === 2) {
+    if (isDemo() || isBrowserState()) return denyDemo(req, res);
+    if (id === "reonic-01") return json(res, 403, { error: "Featured visit reonic-01 cannot be deleted." });
+    rmSync(dir, { recursive: true, force: true });
+    try { await deleteVisitFromClickHouse(id); } catch {}
+    return json(res, 200, { deleted: id });
+  }
   if (method === "GET" && path.length === 2) return send(res, 200, visitPage(id, dir, url.searchParams.get("notice") ?? "", req));
   if (method === "GET" && path.length === 3 && path[2] === "slots") return send(res, 200, slotsPage(id, dir, url.searchParams.get("notice") ?? "", url.searchParams.get("upload_link") ?? "", requestOrigin(req), req));
   if (method === "GET" && path[2] === "filled.json") {

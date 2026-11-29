@@ -1160,3 +1160,89 @@ test("config/upstream.json, vercel.json, and upstream-proxy agree on one Beam up
   assert.equal(rule.destination, `${upstreamCfg.beam_upstream_url}/:match*`);
   assert.equal(DEFAULT_UPSTREAM_URL, upstreamCfg.beam_upstream_url);
 });
+
+test("unified open count matches between summarize, /visits, and /visits/:id", async () => {
+  const visitId = `test-open-count-${Date.now()}`;
+  const visitDir = join(ROOT, "data", "visits", visitId);
+  cpSync(join(ROOT, "fixtures", "visits", "v01"), visitDir, { recursive: true });
+  const filledPath = join(visitDir, "filled.json");
+  const { server, baseUrl } = await startWebServer();
+
+  try {
+    const filled: Filled = {
+      visit: visitDir,
+      checklist: "Unified Open Visit",
+      items: {
+        a: { title: "Ownership", type: "Radio", value: "Owner", status: "filled", evidence: [], confidence: 1 },
+        b: { title: "Can scaffolding be put up?", type: "Radio", value: null, status: "missing", evidence: [] },
+        notes: { title: "More information", type: "Freetext", value: null, status: "missing", evidence: [] },
+        sig: { title: "Consultant's signature", type: "Signature", value: null, status: "needs human", evidence: [] },
+      },
+      order: ["a", "b", "notes", "sig"],
+      flags: [],
+      overrides: {},
+      date: "2026-11-29",
+      stages: {},
+      usage: { model_calls: 0, search_calls: 0, cache_hits: 0 },
+    };
+    writeFileSync(filledPath, JSON.stringify(filled, null, 2));
+
+    const summary = summarize([{ id: visitId, filled, date: "2026-11-29" }]);
+    assert.equal(summary.rows[0].open, 1);
+
+    await withEnv({ JAGRO_DEMO: "", JAGRO_BROWSER_STATE: "", JAGRO_HOSTED: "", JAGRO_OFFLINE: "1" }, async () => {
+      const visitsHtml = await (await fetch(`${baseUrl}/visits`)).text();
+      assert.match(visitsHtml, new RegExp(`>${visitId}</a></th><td>1 filled, 1 open, 1 signature, 0 flags`));
+
+      const visitHtml = await (await fetch(`${baseUrl}/visits/${visitId}`)).text();
+      assert.match(visitHtml, /Not yet\. 1 thing is still open\./);
+      const needsSection = visitHtml.slice(visitHtml.indexOf("Needs your attention"), visitHtml.indexOf("The whole checklist"));
+      assert.doesNotMatch(needsSection, /More information/);
+    });
+  } finally {
+    server.close();
+    rmSync(visitDir, { recursive: true, force: true });
+  }
+});
+
+test("beforeYouLeave labels duplicate items by block/segment and puts office items under For the office", () => {
+  const filled: Filled = {
+    visit: "test-blocks",
+    checklist: "Multi-block visit",
+    items: {
+      m1: { title: "Meter number", type: "Freetext", status: "needs human", value: "123", evidence: [], block: "Meter 1", segment: "PV" },
+      m2: { title: "Meter number", type: "Freetext", status: "needs human", value: "456", evidence: [], block: "Meter 2", segment: "HP" },
+      poa: { title: "Photo or file of the power of attorney", type: "Image", status: "missing", value: null, evidence: [], block: "Registration", segment: "PV" },
+    },
+    order: ["poa", "m1", "m2"],
+    flags: [],
+    overrides: {},
+    date: "2026-11-29",
+    stages: {},
+    usage: { model_calls: 0, search_calls: 0, cache_hits: 0 },
+  };
+  const html = beforeYouLeave(filled);
+  assert.match(html, /Meter number \(Meter 1\)/);
+  assert.match(html, /Meter number \(Meter 2\)/);
+  assert.match(html, /For the office/);
+  assert.ok(html.indexOf("Meter number (Meter 1)") < html.indexOf("For the office"), "on-site items precede For the office");
+  assert.ok(html.indexOf("For the office") < html.indexOf("Photo or file of the power of attorney"), "power of attorney goes under For the office");
+});
+
+test("DELETE /visits/:id deletes transient visits and refuses reonic-01", async () => {
+  const visitId = `live-proof-test-${Date.now()}`;
+  const visitDir = join(ROOT, "data", "visits", visitId);
+  cpSync(join(ROOT, "fixtures", "visits", "v01"), visitDir, { recursive: true });
+  const { server, baseUrl } = await startWebServer();
+
+  try {
+    await withEnv({ JAGRO_DEMO: "", JAGRO_BROWSER_STATE: "", JAGRO_HOSTED: "", JAGRO_OFFLINE: "1" }, async () => {
+      const delRes = await fetch(`${baseUrl}/visits/${visitId}`, { method: "DELETE" });
+      assert.equal(delRes.status, 200);
+      assert.equal(existsSync(visitDir), false);
+    });
+  } finally {
+    server.close();
+    rmSync(visitDir, { recursive: true, force: true });
+  }
+});

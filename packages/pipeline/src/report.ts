@@ -52,7 +52,7 @@ export function report(filled: Filled, outDir: string): string {
   const all = filled.order.map((id) => [id, filled.items[id]] as const);
   const answers = all.filter(([, i]) => i.type !== "Signature");
   const sigs = all.length - answers.length;
-  const open = answers.filter(([, i]) => i.status !== "filled");
+  const open = answers.filter(([, i]) => i.status !== "filled" && !(i.type === "Freetext" && i.status === "missing"));
   const count = (st: string) => answers.filter(([, i]) => i.status === st).length;
   const table = (rows: readonly (readonly [string, FilledItem])[]) =>
     `<div class="scroll"><table><thead><tr><th scope="col">Item</th><th scope="col">Answer</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>${rows.map(([id, i]) => row(id, i, visitDir, outDir)).join("")}</tbody></table></div>`;

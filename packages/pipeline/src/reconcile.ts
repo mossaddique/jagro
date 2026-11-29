@@ -351,7 +351,7 @@ export function reconcile(
   const threshold = mapping.needs_human_below;
   const learnedRules = loadLearnedRules().filter(r => r.active);
   const noteSlots: { item: Item; rule: FreetextRule }[] = [];
-  walk(visit.checklist, (item) => {
+  walk(visit.checklist, (item, _path, blockName, segmentName) => {
     let out: FilledItem;
     const own = template?.choices.find((c) => c.item === item.id && c.fact);
     const fallbackChoice = own ? mapping.choices.find((c) => c.fact === own.fact) : undefined;
@@ -368,6 +368,8 @@ export function reconcile(
     } else if (!choice) out = { ...base(item), value: item.type === "Checkbox" ? [] : null, status: "missing", evidence: [], reason: "No source answers this item yet." };
     else out = item.type === "Checkbox" ? answerCheckbox(item, choice, facts, threshold, learnedRules) : answerRadio(item, choice, facts, threshold, learnedRules);
     if (item.id in overrides) out = applyOverride(item, out, overrides[item.id]);
+    out.block = blockName;
+    out.segment = segmentName;
     items[item.id] = out;
     order.push(item.id);
     return item.type === "Image" ? Object.entries(out.slots ?? {}).filter(([, f]) => f.length).map(([id]) => id) : out.partIds ?? [];

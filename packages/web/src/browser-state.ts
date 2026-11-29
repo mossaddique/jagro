@@ -164,7 +164,7 @@ export function resolveBaseFilled(dir: string): Filled | null {
         listen: visit.hasFacts ? "facts from cache" : "no transcript",
         map: template ? "template mapping from cache" : "title keywords from config/mapping.json",
         reconcile: `${order.length} items`,
-        verify: downgraded ? `${downgraded} answers downgraded (from cache)` : "cached offline pass",
+        verify: downgraded ? `${downgraded} answers downgraded (from cache)` : "not run, using saved results",
         flag: `${flags.length} flags`,
       },
       usage: {

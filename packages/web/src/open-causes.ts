@@ -1,6 +1,7 @@
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { isBrowserState, listAvailableVisitDirs, resolveBaseFilled } from "./browser-state.ts";
+import { isOpen } from "./dashboard.ts";
 import { type RouteContext } from "./routes.ts";
 import { getLedgerDir, loadLearnedRules, undoLearnedMapping, type FirstFillEvent } from "../../pipeline/src/ledger.ts";
 import type { Filled } from "../../pipeline/src/types.ts";
@@ -69,7 +70,7 @@ export async function openCausesRoute(ctx: RouteContext): Promise<boolean> {
             if (!map.has(itemId)) map.set(itemId, { label: it.title, open: new Set(), total: new Set() });
             const st = map.get(itemId)!;
             st.total.add(vid);
-            const wasOpen = it.status !== "filled" && !(it.type === "Freetext" && it.status === "missing");
+            const wasOpen = isOpen(it);
             if (wasOpen) st.open.add(vid);
           }
         } catch {}

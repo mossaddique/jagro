@@ -62,13 +62,36 @@ jobs:
           assert.equal(health.quota_persisted, true, "expected quota_persisted=true");
           console.log(`HEALTH=${JSON.stringify(health)}`);
 
-          for (const path of ["/healthz", "/", "/visits/reonic-01", "/site"]) {
+          for (const path of ["/healthz", "/", "/visits", "/visits/reonic-01", "/site"]) {
             const res = await fetch(`${BASE}${path}`, { signal: AbortSignal.timeout(15_000) });
             const body = await res.text();
             console.log(`GET ${BASE}${path} -> HTTP ${res.status} (${Buffer.byteLength(body)} bytes)`);
             assert.equal(res.status, 200, `GET ${path} returned HTTP ${res.status}`);
-            if (path === "/" || path === "/visits/reonic-01") {
+            if (path === "/" || path === "/visits" || path === "/visits/reonic-01") {
               assert.equal(body.includes("Models are switched off"), false, `Unexpected notice on ${path}`);
+            }
+            if (path === "/") {
+              assert.ok(body.includes("<title>Jagro overview</title>"), "/ must serve Jagro overview");
+              assert.ok(body.includes("Work queue"), "/ must include Work queue");
+              assert.ok(body.includes("Open reonic-01"), "/ must feature Open reonic-01");
+              assert.equal(body.includes("No visits yet"), false, "/ must not fall back to No visits yet");
+              assert.equal(body.includes("live-proof-"), false, "/ must not list live-proof visits");
+              assert.equal(body.includes("test-gradium-"), false, "/ must not list test-gradium visits");
+            }
+            if (path === "/visits") {
+              assert.match(body, />reonic-01<\/a><\/th><td>29 filled, 20 open, 7 signatures, 4 flags/, "/visits must show unified 20 open count for reonic-01");
+              assert.equal(body.includes("live-proof-"), false, "/visits must not list live-proof visits");
+              assert.equal(body.includes("test-gradium-"), false, "/visits must not list test-gradium visits");
+            }
+            if (path === "/visits/reonic-01") {
+              assert.ok(body.includes("Before you leave the site"), "/visits/reonic-01 missing Before you leave the site");
+              assert.ok(body.includes("Not yet. 20 things are still open."), "/visits/reonic-01 must say 20 things are still open");
+              assert.ok(body.includes("For the office"), "/visits/reonic-01 must separate office items into For the office");
+              assert.equal(body.includes("skipped: offline run"), false, "/visits/reonic-01 must not say skipped: offline run");
+            }
+            if (path === "/site") {
+              assert.equal(body.includes("after e15 answer-key fix"), false, "/site must move e15 note to footnote");
+              assert.ok(body.includes("55 answers plus 7 signatures"), "/site must explain 55 answers plus 7 signatures");
             }
           }
           NODE
@@ -96,73 +119,83 @@ jobs:
           });
           assert.equal(createRes.status, 201, `create failed: ${createRes.status}`);
 
-          for (const [idx, pathUrl] of photoUrls.entries()) {
-            const bytes = Buffer.from(await (await fetch(`${BASE}${pathUrl}`)).arrayBuffer());
-            const name = `site_photo_${idx + 1}.jpg`;
-            const putPhoto = await fetch(`${BASE}/visits/${visitId}/photos/${name}`, {
-              method: "PUT",
-              body: bytes,
-            });
-            assert.equal(putPhoto.status, 201, `photo ${idx + 1} upload failed: ${putPhoto.status}`);
-          }
-
-          const transcript = {
-            meetingName: `Live Proof ${visitId}`,
-            segments: [
-              { timeSeconds: 5, speaker: "Consultant", text: "Do you own the house and live here as your primary residence?" },
-              { timeSeconds: 11, speaker: "Homeowner", text: "Yes, my partner and I own the house and live here full time. It is not a listed building." },
-              { timeSeconds: 20, speaker: "Consultant", text: "We are looking at solar PV and battery storage today. What kind of roof tiles are up there?" },
-              { timeSeconds: 28, speaker: "Homeowner", text: "Frankfurt pan concrete tiles on the main roof." },
-              { timeSeconds: 40, speaker: "Homeowner", text: "Our old meter cabinet still has old screw fuses, and we heat hot water with an electric storage tank." },
-              { timeSeconds: 52, speaker: "Homeowner", text: "We would like to carry out the project in 2-3 months." },
-            ],
-          };
-          const putTr = await fetch(`${BASE}/visits/${visitId}/transcript`, {
-            method: "PUT",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify(transcript),
-          });
-          assert.equal(putTr.status, 201, `transcript upload failed: ${putTr.status}`);
-
-          const fillRes = await fetch(`${BASE}/visits/${visitId}/fill`, {
-            method: "POST",
-            redirect: "manual",
-          });
-          assert.equal(fillRes.status, 303, `fill status ${fillRes.status}`);
-
-          let filled = null;
-          for (let i = 0; i < 40; i += 1) {
-            const poll = await fetch(`${BASE}/visits/${visitId}/filled.json`);
-            if (poll.status === 200) {
-              filled = await poll.json();
-              break;
+          try {
+            for (const [idx, pathUrl] of photoUrls.entries()) {
+              const bytes = Buffer.from(await (await fetch(`${BASE}${pathUrl}`)).arrayBuffer());
+              const name = `site_photo_${idx + 1}.jpg`;
+              const putPhoto = await fetch(`${BASE}/visits/${visitId}/photos/${name}`, {
+                method: "PUT",
+                body: bytes,
+              });
+              assert.equal(putPhoto.status, 201, `photo ${idx + 1} upload failed: ${putPhoto.status}`);
             }
-            assert.equal(poll.status, 202, `unexpected filled.json status ${poll.status}`);
-            await new Promise((r) => setTimeout(r, 3_000));
+
+            const transcript = {
+              meetingName: `Live Proof ${visitId}`,
+              segments: [
+                { timeSeconds: 5, speaker: "Consultant", text: "Do you own the house and live here as your primary residence?" },
+                { timeSeconds: 11, speaker: "Homeowner", text: "Yes, my partner and I own the house and live here full time. It is not a listed building." },
+                { timeSeconds: 20, speaker: "Consultant", text: "We are looking at solar PV and battery storage today. What kind of roof tiles are up there?" },
+                { timeSeconds: 28, speaker: "Homeowner", text: "Frankfurt pan concrete tiles on the main roof." },
+                { timeSeconds: 40, speaker: "Homeowner", text: "Our old meter cabinet still has old screw fuses, and we heat hot water with an electric storage tank." },
+                { timeSeconds: 52, speaker: "Homeowner", text: "We would like to carry out the project in 2-3 months." },
+              ],
+            };
+            const putTr = await fetch(`${BASE}/visits/${visitId}/transcript`, {
+              method: "PUT",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify(transcript),
+            });
+            assert.equal(putTr.status, 201, `transcript upload failed: ${putTr.status}`);
+
+            const fillRes = await fetch(`${BASE}/visits/${visitId}/fill`, {
+              method: "POST",
+              redirect: "manual",
+            });
+            assert.equal(fillRes.status, 303, `fill status ${fillRes.status}`);
+
+            let filled = null;
+            for (let i = 0; i < 40; i += 1) {
+              const poll = await fetch(`${BASE}/visits/${visitId}/filled.json`);
+              if (poll.status === 200) {
+                filled = await poll.json();
+                break;
+              }
+              assert.equal(poll.status, 202, `unexpected filled.json status ${poll.status}`);
+              await new Promise((r) => setTimeout(r, 3_000));
+            }
+            assert.ok(filled, "Timed out waiting for background fill to finish");
+
+            const html = await (await fetch(`${BASE}/visits/${visitId}`)).text();
+            assert.equal(html.includes("Models are switched off"), false);
+            assert.ok(filled.usage.model_calls >= 5, `expected live model calls >= 5, got ${filled.usage.model_calls}`);
+
+            const afterHealth = await (await fetch(`${BASE}/healthz`)).json();
+            console.log(`QUOTA_AFTER=${afterHealth.daily_model_calls}/${afterHealth.daily_model_cap}`);
+            assert.equal(afterHealth.quota_persisted, true);
+            assert.ok(
+              afterHealth.daily_model_calls >= beforeHealth.daily_model_calls + filled.usage.model_calls,
+              `expected persisted quota to increase by >= ${filled.usage.model_calls}, before=${beforeHealth.daily_model_calls} after=${afterHealth.daily_model_calls}`,
+            );
+
+            const answers = filled.order.map((k) => filled.items[k]).filter((i) => i.type !== "Signature");
+            const count = (s) => answers.filter((i) => i.status === s).length;
+            console.log(`VISIT_URL=${BASE}/visits/${visitId}`);
+            console.log(`SUMMARY=${count("filled")} filled, ${count("conflict")} conflict, ${count("needs human")} need a person, ${count("missing")} missing`);
+            console.log(`USAGE=${JSON.stringify(filled.usage)}`);
+            console.log(`STAGES=${JSON.stringify(filled.stages)}`);
+            console.log(`FLAGS=${JSON.stringify(filled.flags.map((f) => ({ level: f.level, topic: f.topic, text: f.text })))}`);
+            for (const k of filled.order) {
+              const it = filled.items[k];
+              console.log(`ITEM ${k} | ${it.status} | value=${JSON.stringify(it.value)} | ev=${JSON.stringify(it.evidence)}`);
+            }
+          } finally {
+            const delRes = await fetch(`${BASE}/visits/${visitId}`, { method: "DELETE" });
+            console.log(`CLEANUP DELETE /visits/${visitId} -> HTTP ${delRes.status}`);
           }
-          assert.ok(filled, "Timed out waiting for background fill to finish");
 
-          const html = await (await fetch(`${BASE}/visits/${visitId}`)).text();
-          assert.equal(html.includes("Models are switched off"), false);
-          assert.ok(filled.usage.model_calls >= 5, `expected live model calls >= 5, got ${filled.usage.model_calls}`);
-
-          const afterHealth = await (await fetch(`${BASE}/healthz`)).json();
-          console.log(`QUOTA_AFTER=${afterHealth.daily_model_calls}/${afterHealth.daily_model_cap}`);
-          assert.equal(afterHealth.quota_persisted, true);
-          assert.ok(
-            afterHealth.daily_model_calls >= beforeHealth.daily_model_calls + filled.usage.model_calls,
-            `expected persisted quota to increase by >= ${filled.usage.model_calls}, before=${beforeHealth.daily_model_calls} after=${afterHealth.daily_model_calls}`,
-          );
-
-          const answers = filled.order.map((k) => filled.items[k]).filter((i) => i.type !== "Signature");
-          const count = (s) => answers.filter((i) => i.status === s).length;
-          console.log(`VISIT_URL=${BASE}/visits/${visitId}`);
-          console.log(`SUMMARY=${count("filled")} filled, ${count("conflict")} conflict, ${count("needs human")} need a person, ${count("missing")} missing`);
-          console.log(`USAGE=${JSON.stringify(filled.usage)}`);
-          console.log(`STAGES=${JSON.stringify(filled.stages)}`);
-          console.log(`FLAGS=${JSON.stringify(filled.flags.map((f) => ({ level: f.level, topic: f.topic, text: f.text })))}`);
-          for (const k of filled.order) {
-            const it = filled.items[k];
-            console.log(`ITEM ${k} | ${it.status} | value=${JSON.stringify(it.value)} | ev=${JSON.stringify(it.evidence)}`);
-          }
+          const afterDelete = await fetch(`${BASE}/visits/${visitId}`);
+          assert.equal(afterDelete.status, 404, `expected 404 after cleanup, got ${afterDelete.status}`);
+          const visitsAfter = await (await fetch(`${BASE}/visits`)).text();
+          assert.equal(visitsAfter.includes(visitId), false, `${visitId} still listed on /visits after cleanup`);
           NODE

@@ -20,8 +20,47 @@ export type Summary = {
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 // A signature is always a person's job and an empty notes field is not a gap, so neither counts as open.
-const isOpen = (i: FilledItem) => i.status !== "filled" && i.type !== "Signature" && !(i.type === "Freetext" && i.status === "missing");
+export const isOpen = (i: FilledItem): boolean =>
+  i.status !== "filled" && i.type !== "Signature" && !(i.type === "Freetext" && i.status === "missing");
 const ORDER: VisitState[] = ["High flag", "Needs review", "Ready to plan", "Not filled"];
+
+/** True for paperwork and registration items handled at the desk rather than by inspecting the house. */
+export function isOfficeOnlyItem(item: FilledItem): boolean {
+  const t = (item.title || "").toLowerCase();
+  return (
+    t.includes("power of attorney") ||
+    t.includes("vollmacht") ||
+    t.includes("mandate") ||
+    t.includes("photo quality check") ||
+    t.includes("competing offer") ||
+    t.includes("other offer") ||
+    t.includes("date of birth") ||
+    t.includes("financing") ||
+    t.includes("payment") ||
+    t.includes("tariff") ||
+    t.includes("reduced grid fees") ||
+    t.includes("14a enwg") ||
+    t.includes("apply for a meter")
+  );
+}
+
+/** Labels repeated checklist item titles by their block (or distinct segment) so every row is unambiguous. */
+export function displayItemTitle(id: string, filled: Filled): string {
+  const item = filled.items[id];
+  if (!item) return id;
+  const dups = filled.order.filter((k) => filled.items[k]?.title === item.title);
+  if (dups.length <= 1) return item.title;
+
+  const blocks = new Set(dups.map((k) => filled.items[k]?.block?.trim()).filter(Boolean));
+  const segments = new Set(dups.map((k) => filled.items[k]?.segment?.trim()).filter(Boolean));
+  const label =
+    blocks.size > 1
+      ? item.block?.trim()
+      : segments.size > 1
+        ? item.segment?.trim()
+        : item.block?.trim() || item.segment?.trim() || `#${dups.indexOf(id) + 1}`;
+  return label ? `${item.title} (${label})` : item.title;
+}
 
 /** Turns saved results into the figures the overview shows. */
 export function summarize(visits: VisitRecord[]): Summary {
@@ -60,7 +99,8 @@ export function summarize(visits: VisitRecord[]): Summary {
       flagVisits.set(f.topic, e);
     }
     waiting += open; totalItems += items.length; calls += v.filled.usage.model_calls; cacheReads += v.filled.usage.cache_hits;
-    rows.push({ id: v.id, name: v.filled.checklist, date: vDate, state: unseenHigh ? "High flag" : open ? "Needs review" : "Ready to plan", high: unseenHigh, open, counts, calls: v.filled.usage.model_calls });
+    const rowName = !v.filled.checklist || v.filled.checklist === "checklist" ? v.id : v.filled.checklist;
+    rows.push({ id: v.id, name: rowName, date: vDate, state: unseenHigh ? "High flag" : open ? "Needs review" : "Ready to plan", high: unseenHigh, open, counts, calls: v.filled.usage.model_calls });
   }
   rows.sort((a, b) =>
     (a.id === "reonic-01" ? -1 : b.id === "reonic-01" ? 1 : 0) ||
@@ -225,15 +265,29 @@ export function beforeYouLeave(filled: Filled): string {
     return drawnState("nothing-open", "Nothing left open. You can leave.", "Every answer is filled. The planner takes it from here.");
   }
 
-  const todo = openEntries.map(({ id, item: i }) => {
-    const link = `<a href="#${encodeURIComponent(id)}">${esc(i.title)}</a>`;
+  const formatTodo = ({ id, item: i }: { id: string; item: FilledItem }) => {
+    const label = displayItemTitle(id, filled);
+    const link = `<a href="#${encodeURIComponent(id)}">${esc(label)}</a>`;
     if (i.type === "Image") return `<li><span class="state severe">Photo</span><span>Take ${link}${i.reason ? `. ${esc(i.reason)}` : ""}</span></li>`;
     if (i.status === "missing") return `<li><span class="state mild">Ask</span><span>${link}</span></li>`;
     return `<li><span class="state mild">Check</span><span>${link}${i.status === "conflict" ? ": the sources disagree" : ": Jagro is not sure. Check it yourself"}</span></li>`;
-  });
+  };
 
-  return `<div class="band"><div class="loop">${ring(done, answers.length)}<div><p class="muted" style="margin:0 0 .25rem;font-weight:700">Before you leave the site</p><h2>Not yet. ${todo.length} ${todo.length === 1 ? "thing is" : "things are"} still open.</h2></div></div>
-<p>${done} of ${answers.length} answers are filled. Get these while you are still in the house. Each one links to its answer below.</p><ul class="todo panel">${todo.join("")}</ul></div>`;
+  const siteEntries = openEntries.filter((e) => !isOfficeOnlyItem(e.item));
+  const officeEntries = openEntries.filter((e) => isOfficeOnlyItem(e.item));
+  const siteTodo = siteEntries.map(formatTodo);
+  const officeTodo = officeEntries.map(formatTodo);
+
+  const siteSection = siteTodo.length
+    ? `<p>${done} of ${answers.length} answers are filled. Get these while you are still in the house. Each one links to its answer below.</p><ul class="todo panel">${siteTodo.join("")}</ul>`
+    : `<p>${done} of ${answers.length} answers are filled. Nothing left to capture on the house.</p>`;
+
+  const officeSection = officeTodo.length
+    ? `<h3 style="margin:var(--space-2) 0 var(--space-1);font-size:1.125rem">For the office</h3><p style="margin:0 0 var(--space-1)">Paperwork and registration items that do not need a return trip.</p><ul class="todo panel">${officeTodo.join("")}</ul>`
+    : "";
+
+  return `<div class="band"><div class="loop">${ring(done, answers.length)}<div><p class="muted" style="margin:0 0 .25rem;font-weight:700">Before you leave the site</p><h2>Not yet. ${openEntries.length} ${openEntries.length === 1 ? "thing is" : "things are"} still open.</h2></div></div>
+${siteSection}${officeSection}</div>`;
 }
 
 /** The living design system page. It is rendered with the same tokens and component styles as the product. */

@@ -50,7 +50,7 @@ export async function fill(
   const start = getUsage();
   let visit = loadVisit(dir);
   const stages: Record<string, string> = {};
-  const can = (stage: Stage) => (opts.offline ? { ok: false as const, reason: "offline run" } : endpointFor(stage));
+  const can = (stage: Stage) => (opts.offline ? { ok: false as const, reason: "using saved results" } : endpointFor(stage));
 
   const seeing = can("perceive");
   if (visit.unperceived.length && seeing.ok) {
@@ -105,7 +105,7 @@ export async function fill(
   else if (existsSync(verifiedPath)) {
     const saved = JSON.parse(readFileSync(verifiedPath, "utf8")) as { checks?: { item: string; verdict: string; reason: string }[] };
     stages.verify = `${applyVerifyChecks(items, saved.checks ?? [])} answers downgraded (from cache)`;
-  } else stages.verify = `skipped: ${checker.reason}`;
+  } else stages.verify = opts.offline ? "not run, using saved results" : `not run (${checker.reason})`;
 
   const flags = flag(rules, { facts, photos: visit.photos, items });
   stages.flag = `${flags.length} flags`;
